@@ -52,6 +52,7 @@ const extraSampleOrder = {
   total: 4245.0,
   payment_method: 'cash',
   payment_status: 'paid',
+  amount_received: 5000.0,
   items: [
     {
       deal_id: 4,
@@ -75,7 +76,100 @@ const extraSampleOrder = {
   ],
 };
 
-for (const order of [...orders, extraSampleOrder]) {
+const exactCashOrder = {
+  id: 4,
+  order_date: '2026-12-05',
+  order_no: 4,
+  order_type: 'takeaway',
+  customer_name: 'Hamza',
+  cashier_name: 'Rabia',
+  status: 'completed',
+  subtotal: 1500.0,
+  discount: 0,
+  tax_percent: 0,
+  tax_amount: 0,
+  service_charge: 0,
+  delivery_charge: 0,
+  total: 1500.0,
+  payment_method: 'cash',
+  payment_status: 'paid',
+  amount_received: 1500.0,
+  items: [
+    {
+      variant_id: 101,
+      item_name: 'Tikka Pizza',
+      variant_name: 'Large',
+      qty: 1,
+      unit_price: 1500.0,
+      line_total: 1500.0,
+      notes: null,
+    },
+  ],
+};
+
+const cardOrder = {
+  id: 5,
+  order_date: '2026-12-05',
+  order_no: 5,
+  order_type: 'dine_in',
+  table_no: '4',
+  cashier_name: 'Rabia',
+  status: 'completed',
+  subtotal: 1500.0,
+  discount: 0,
+  tax_percent: 0,
+  tax_amount: 0,
+  service_charge: 0,
+  delivery_charge: 0,
+  total: 1500.0,
+  payment_method: 'card',
+  payment_status: 'paid',
+  amount_received: 2000.0,
+  items: [
+    {
+      variant_id: 101,
+      item_name: 'Tikka Pizza',
+      variant_name: 'Large',
+      qty: 1,
+      unit_price: 1500.0,
+      line_total: 1500.0,
+      notes: null,
+    },
+  ],
+};
+
+const pendingOrder = {
+  id: 6,
+  order_date: '2026-12-05',
+  order_no: 6,
+  order_type: 'dine_in',
+  table_no: '7',
+  cashier_name: 'Rabia',
+  status: 'placed',
+  subtotal: 1500.0,
+  discount: 0,
+  tax_percent: 0,
+  tax_amount: 0,
+  service_charge: 0,
+  delivery_charge: 0,
+  total: 1500.0,
+  payment_method: null,
+  payment_status: 'unpaid',
+  amount_received: null,
+  items: [
+    {
+      variant_id: 101,
+      item_name: 'Tikka Pizza',
+      variant_name: 'Large',
+      qty: 1,
+      unit_price: 1500.0,
+      line_total: 1500.0,
+      notes: null,
+    },
+  ],
+};
+
+for (const order of [...orders, extraSampleOrder, exactCashOrder, cardOrder, pendingOrder]) {
   const receipt = buildReceipt(order, settings);
   const kitchen = buildKitchenTicket(order);
 

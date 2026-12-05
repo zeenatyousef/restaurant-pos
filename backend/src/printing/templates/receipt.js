@@ -117,6 +117,22 @@ export function buildReceipt(order = {}, settings = {}) {
     );
   }
 
+  const isCashPaid =
+    String(order.payment_method || '').trim().toLowerCase() === 'cash' &&
+    String(order.payment_status || '').trim().toLowerCase() === 'paid';
+  const hasAmountReceived =
+    order.amount_received !== null &&
+    order.amount_received !== undefined &&
+    order.amount_received !== '' &&
+    Number.isFinite(Number(order.amount_received));
+
+  if (isCashPaid && hasAmountReceived) {
+    const received = Number(order.amount_received);
+    const change = received - Number(order.total || 0);
+    lines.push(lrLine('Cash Received', formatMoney(received)));
+    lines.push(lrLine('Change', formatMoney(change)));
+  }
+
   lines.push(divider('-'));
   lines.push(...centerWrapped(footer));
 
