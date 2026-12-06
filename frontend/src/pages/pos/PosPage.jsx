@@ -1358,6 +1358,10 @@ export default function PosPage({ user, onLogout }) {
         </>
       )}
 
+      <footer className="hidden md:flex items-center justify-center py-1 px-4 border-t border-[var(--pos-border)] bg-[var(--pos-card)] text-[11px] font-medium text-[var(--pos-muted)] shrink-0">
+        © 2026 · Powered by Gen-Z Tech
+      </footer>
+
       {/* Review before placing modal */}
       <OrderConfirmModal
         open={reviewOpen}

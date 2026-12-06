@@ -38,7 +38,7 @@ export default function LoginPage({ onLoginSuccess }) {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-100 via-orange-50/70 to-slate-200 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 flex items-center justify-center p-4 transition-colors duration-150">
+    <div className="min-h-screen bg-gradient-to-br from-slate-100 via-orange-50/70 to-slate-200 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 flex flex-col items-center justify-center gap-4 p-4 transition-colors duration-150">
       <button
         type="button"
         onClick={toggleTheme}
@@ -141,6 +141,10 @@ export default function LoginPage({ onLoginSuccess }) {
           )}
         </form>
       </div>
+
+      <footer className="text-xs text-center text-[var(--pos-muted)]">
+        © 2026 · Powered by Gen-Z Tech
+      </footer>
     </div>
   );
 }
