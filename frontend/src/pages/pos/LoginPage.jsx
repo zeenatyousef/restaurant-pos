@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertCircle, Eye, EyeOff, LogIn, Moon, Sun } from 'lucide-react';
 import { api } from '../../api';
+import { FOOTER_FULL } from './branding.js';
 import { useTheme } from './useTheme.js';
 
 // OWNER: Rabia. Login screen for Cashier POS (/login).
@@ -143,7 +144,7 @@ export default function LoginPage({ onLoginSuccess }) {
       </div>
 
       <footer className="text-xs text-center text-[var(--pos-muted)]">
-        © 2026 · Powered by Gen-Z Tech
+        {FOOTER_FULL}
       </footer>
     </div>
   );
