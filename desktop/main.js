@@ -161,6 +161,9 @@ function createWindow() {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
+      // Non-persistent session: login is required on every fresh launch,
+      // so a fresh install / reopen always shows the login page.
+      partition: 'restaurant-pos',
     },
   });
   mainWindow.loadURL(`http://127.0.0.1:${PORT}/login`);
