@@ -153,6 +153,40 @@ export default function PosPage({ user, onLogout }) {
       undoSeconds: undoOrder ? 10 : null,
     });
   }, []);
+  const handleOpenShift = useCallback(async () => {
+    setOpenShiftBusy(true);
+    try {
+      const opening = openShiftCash === '' ? 0 : Number(openShiftCash);
+      await api.openShift({ opening_cash: opening, notes: openShiftNotes || undefined });
+      showToast('success', 'Shift opened');
+      setOpenShiftModalOpen(false);
+      setOpenShiftCash('');
+      setOpenShiftNotes('');
+    } catch (err) {
+      showToast('error', err?.message || 'Could not open shift');
+    } finally {
+      setOpenShiftBusy(false);
+    }
+  }, [openShiftCash, openShiftNotes, showToast]);
+
+  const handleCloseShift = useCallback(async () => {
+    setShiftBusy(true);
+    try {
+      const closing = shiftClosingCash === '' ? 0 : Number(shiftClosingCash);
+      const data = await api.closeShift({
+        closing_cash: closing,
+        notes: shiftNotes || undefined,
+      });
+      setShiftResult(data);
+      showToast('success', `Shift closed. Variance: ${data?.summary?.variance ?? 0}`);
+    } catch (err) {
+      showToast('error', err?.message || 'Could not close shift');
+    } finally {
+      setShiftBusy(false);
+    }
+  }, [shiftClosingCash, shiftNotes, showToast]);
+
+
 
   // Auto-dismiss standard toast after 4s, or count down 10s for Undo toast
   useEffect(() => {
