@@ -1131,6 +1131,20 @@ async function request(method, path, body) {
   return res.json();
 }
 
+// Mock mode backup list so the Settings backup card works without a backend
+let mockBackupList = [];
+
+function mockCreateBackup() {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const name = `restaurant_pos_${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(
+    now.getDate()
+  )}_${pad(now.getHours())}${pad(now.getMinutes())}.dump`;
+  const entry = { name, size: 2411724, date: now.toISOString() };
+  mockBackupList = [entry, ...mockBackupList];
+  return wait(entry);
+}
+
 export const api = {
   isMock: USE_MOCK,
   getAuthToken: () => authToken,
@@ -1374,6 +1388,9 @@ export const api = {
     }
     return data;
   },
+  getBackups: () =>
+    USE_MOCK ? wait(mockBackupList.map((b) => ({ ...b }))) : request('GET', '/admin/backups'),
+  runBackup: () => (USE_MOCK ? mockCreateBackup() : request('POST', '/admin/backup', {})),
   testPrinter: (printer) =>
     USE_MOCK
       ? new Promise((resolve) =>

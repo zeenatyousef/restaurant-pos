@@ -93,7 +93,6 @@ export async function getOrderForPrint(orderId) {
     total: toNumber(order.total),
     payment_method: order.payment_method,
     payment_status: order.payment_status,
-    amount_received: order.amount_received === null ? null : toNumber(order.amount_received),
     notes: order.notes,
     cancellation_reason: order.cancellation_reason,
     created_by: order.created_by,

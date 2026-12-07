@@ -12,7 +12,7 @@ This guide explains how to set up the Khan Dera Restaurant POS system on the res
    - Download from https://www.postgresql.org/download/windows/.
    - During setup, write down the **password** you choose for the `postgres` user and the **port** (normally `5432`, or `55432` if changed).
 3. **Create the database and load the schema, menu, and migrations**:
-   Open **PowerShell** and run (replace `5432` with your port if different, and replace `YOUR_PASSWORD`):
+   Open **Command Prompt** or **PowerShell** and run (replace `5432` with your port if different, and replace `YOUR_PASSWORD`):
 
    ```powershell
    $env:PGPASSWORD = "YOUR_PASSWORD"   # PowerShell. In Command Prompt use: set PGPASSWORD=YOUR_PASSWORD
@@ -148,15 +148,11 @@ Open **Task Scheduler -> Create Task** -> Trigger: *At startup* -> Action: *Star
 
 1. **Prevent Windows from sleeping** (otherwise tablets lose connection and 3:00 AM backups won't run):
    Open **Settings -> System -> Power & sleep** (or Control Panel -> Power Options) and set **Sleep: Never** when plugged in.
-2. **Automatic Daily Backups** (no Task Scheduler needed for backups):
-   - The server backs up the database by itself every night after `BACKUP_HOUR` (`3` = 3:00 AM), and on startup if today's backup is missing. It only runs while the server is running, so make sure the server starts with Windows (section above).
-   - No password prompt: the server takes the password from `DATABASE_URL` in `backend\.env`. Never write the password in any script or chat.
-   - Backups are saved as `restaurant_pos_YYYY-MM-DD_HHmm.dump` in `BACKUP_DIR` (last 30 kept). The folder is created automatically, but the **drive must exist**: if the PC has no `D:` drive, use e.g. `BACKUP_DIR=C:\restaurant-pos-backups`.
-   - Check once after setup: restart the server, then confirm a new `.dump` file appears in `BACKUP_DIR`.
-3. **Copy Off the PC** (if the PC dies, local backups die with it):
-   - Best: install **Google Drive for desktop**, sign in with the restaurant's account, and set `BACKUP_DIR` to a folder inside it, e.g. `BACKUP_DIR=G:\My Drive\restaurant-pos-backups`. Every backup then uploads automatically. Restart the server after changing `.env`.
-   - Also, once a week, copy the newest `.dump` file onto a **USB drive** kept outside the restaurant.
-   - Running a manual backup or restore in PowerShell: set the password with `$env:PGPASSWORD = "..."` (not `set`), only on that PC, and clear it afterwards with `Remove-Item Env:PGPASSWORD`.
+2. **Automatic Daily Backups**:
+   - The server automatically backs up the database every night after `BACKUP_HOUR` (`3` = 3:00 AM) and on startup if today's backup is missing.
+   - Backups are saved in `%APPDATA%\restaurant-pos-backups\restaurant_pos_YYYY-MM-DD_HHmm.dump` (last 30 kept).
+3. **Weekly Off-PC Copy**:
+   - Once a week, copy the newest `.dump` file from `%APPDATA%\restaurant-pos-backups\` onto a **USB drive** or **Google Drive** so a hard drive failure never loses your records.
    - To restore a backup on a new PC, see [RESTORE.md](RESTORE.md).
    - **Deployment day check:** after going live, open **Admin -> Backup Now** and confirm a `.dump` file is created in `%APPDATA%\restaurant-pos-backups\` (size > 0). If the folder is missing or empty, set `BACKUP_DIR` in `backend\.env` to a valid writable path and retry.
 

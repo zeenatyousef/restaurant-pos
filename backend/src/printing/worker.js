@@ -8,7 +8,6 @@ import { buildCancelSlip } from './templates/cancelSlip.js';
 
 const POLL_INTERVAL_MS = 2000;
 const MAX_AUTO_RETRIES = 3;
-const CLAIM_BATCH_SIZE = 5;
 
 function formatError(err) {
   return err?.message || err?.code || String(err);
@@ -44,11 +43,11 @@ async function claimDueJobs() {
             )
           )
        ORDER BY id
-       LIMIT $2
+       LIMIT 5
        FOR UPDATE SKIP LOCKED
      )
      RETURNING *`,
-    [MAX_AUTO_RETRIES, CLAIM_BATCH_SIZE]
+    [MAX_AUTO_RETRIES]
   );
   return rows;
 }
@@ -79,7 +78,7 @@ async function processJob(job) {
       lines = ['*** REPRINT ***', ...lines];
     }
 
-    const result = await printSlip(job.printer, lines, settings, { jobId: job.id });
+    const result = await printSlip(job.printer, lines, settings);
 
     await query(
       `UPDATE print_jobs
@@ -145,16 +144,13 @@ export function startPrintWorker() {
     }
     polling = true;
     try {
-      // Keep going until the queue is empty: a full batch means more jobs may be waiting
-      let batchWasFull = false;
       do {
         rerunRequested = false;
         const jobs = await claimDueJobs();
         for (const job of jobs) {
           await processJob(job);
         }
-        batchWasFull = jobs.length === CLAIM_BATCH_SIZE;
-      } while (!stopped && (rerunRequested || batchWasFull));
+      } while (!stopped && rerunRequested);
     } catch (err) {
       console.error('[print-worker] Poll cycle error:', formatError(err));
     } finally {

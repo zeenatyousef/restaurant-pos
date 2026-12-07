@@ -118,7 +118,7 @@ CREATE TABLE orders (
     delivery_charge  NUMERIC(10,2) NOT NULL DEFAULT 0,
     total            NUMERIC(10,2) NOT NULL DEFAULT 0,
     amount_received  NUMERIC(10,2) CHECK (amount_received >= 0),   -- cash handed over (cash payments)
-    payment_method   TEXT          CHECK (payment_method IN ('cash', 'card')),
+    payment_method   TEXT          CHECK (payment_method IN ('cash', 'card', 'online')),
     payment_status   TEXT          NOT NULL DEFAULT 'unpaid' CHECK (payment_status IN ('paid', 'unpaid', 'refunded')),
     notes            TEXT,
     cancellation_reason TEXT,
@@ -150,6 +150,8 @@ CREATE TABLE print_jobs (
     printer    TEXT        NOT NULL CHECK (printer IN ('cashier', 'kitchen')),
     job_type   TEXT        NOT NULL DEFAULT 'order' CHECK (job_type IN ('order', 'cancel')),
     is_reprint BOOLEAN     NOT NULL DEFAULT FALSE,
+    job_type   TEXT        NOT NULL DEFAULT 'order'
+               CHECK (job_type IN ('order', 'cancel')),
     status     TEXT        NOT NULL DEFAULT 'pending'
                CHECK (status IN ('pending', 'printing', 'printed', 'failed', 'cancelled')),
     retries    INT         NOT NULL DEFAULT 0,
@@ -288,6 +290,7 @@ INSERT INTO settings (key, value) VALUES
     ('delivery_charge',     '0'),
     ('cashier_printer',     'CASHIER_PRINTER_WINDOWS_NAME'),
     ('kitchen_printer_ip',  '192.168.1.50');
+
 
 CREATE INDEX idx_shifts_closed_at ON shifts (closed_at);
 
