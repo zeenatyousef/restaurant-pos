@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Restaurant POS - Setup</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --navy: #0b1a33;
+        --navy-soft: #12264a;
+        --orange: #f59e0b;
+        --orange-dark: #d97706;
+        --text: #0f172a;
+        --muted: #64748b;
+        --border: #e2e8f0;
+        --danger: #dc2626;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 28px;
+        font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+        background: radial-gradient(circle at top, #16305a 0%, var(--navy) 60%);
+        color: var(--text);
+      }
+      .card {
+        width: 100%;
+        max-width: 470px;
+        background: #ffffff;
+        border-radius: 18px;
+        padding: 30px 30px 26px;
+        box-shadow: 0 24px 60px rgba(2, 8, 23, 0.35);
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        margin-bottom: 18px;
+      }
+      .brand img {
+        width: 58px;
+        height: 58px;
+        border-radius: 14px;
+        object-fit: cover;
+      }
+      .brand h1 {
+        margin: 0;
+        font-size: 22px;
+        line-height: 1.2;
+        color: var(--navy);
+      }
+      .brand p {
+        margin: 4px 0 0;
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+      .intro {
+        margin: 0 0 20px;
+        padding: 12px 14px;
+        border-radius: 10px;
+        background: #fff7ed;
+        border: 1px solid #fed7aa;
+        color: #7c2d12;
+        font-size: 13px;
+        line-height: 1.45;
+      }
+      label {
+        display: block;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: #334155;
+        margin: 0 0 6px;
+      }
+      .field { margin-bottom: 14px; }
+      input {
+        width: 100%;
+        height: 42px;
+        padding: 0 12px;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        font-size: 14px;
+        color: var(--text);
+        outline: none;
+        transition: border-color 0.15s, box-shadow 0.15s;
+      }
+      input:focus {
+        border-color: var(--orange);
+        box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2);
+      }
+      .hint {
+        margin: 5px 0 0;
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+      button {
+        width: 100%;
+        height: 44px;
+        margin-top: 6px;
+        border: 0;
+        border-radius: 10px;
+        background: var(--orange);
+        color: #1c1917;
+        font-size: 14px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: background 0.15s;
+      }
+      button:hover:not(:disabled) { background: var(--orange-dark); }
+      button:disabled { opacity: 0.65; cursor: default; }
+      .error {
+        min-height: 18px;
+        margin: 0 0 8px;
+        font-size: 12.5px;
+        color: var(--danger);
+        line-height: 1.4;
+      }
+      .success {
+        display: none;
+        text-align: center;
+        padding: 18px 0 6px;
+      }
+      .success .tick {
+        width: 54px;
+        height: 54px;
+        margin: 0 auto 14px;
+        border-radius: 50%;
+        background: #dcfce7;
+        color: #15803d;
+        font-size: 28px;
+        line-height: 54px;
+        font-weight: 700;
+      }
+      .success h2 { margin: 0 0 6px; font-size: 18px; color: var(--navy); }
+      .success p { margin: 0; font-size: 13px; color: var(--muted); }
+      .footnote {
+        margin-top: 16px;
+        font-size: 11.5px;
+        color: var(--muted);
+        text-align: center;
+        line-height: 1.4;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="brand">
+        <img src="build/icon.png" alt="Restaurant POS" />
+        <div>
+          <h1>Restaurant POS</h1>
+          <p>First-time setup</p>
+        </div>
+      </div>
+
+      <div id="form-wrap">
+        <p class="intro">
+          Database mein koi admin account nahi mila. Pehla <strong>admin (owner)</strong>
+          account yahan banao. Baad mein cashier accounts Admin Panel &rarr; Users se
+          bana sakte hain.
+        </p>
+
+        <form id="setup-form" novalidate>
+          <div class="field">
+            <label for="name">Full name</label>
+            <input id="name" name="name" type="text" autocomplete="name" placeholder="e.g. Owner Name" autofocus />
+          </div>
+
+          <div class="field">
+            <label for="username">Username</label>
+            <input id="username" name="username" type="text" autocomplete="username" placeholder="e.g. owner" />
+            <p class="hint">3-32 characters: letters, numbers, dot, underscore, hyphen.</p>
+          </div>
+
+          <div class="field">
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" autocomplete="new-password" placeholder="At least 8 characters" />
+          </div>
+
+          <div class="field">
+            <label for="confirm">Confirm password</label>
+            <input id="confirm" name="confirm" type="password" autocomplete="new-password" placeholder="Re-type password" />
+          </div>
+
+          <p id="error" class="error" role="alert"></p>
+          <button id="submit" type="submit">Create Admin &amp; Continue</button>
+        </form>
+
+        <p class="footnote">
+          This account will have full access to the Admin Panel and POS.
+        </p>
+      </div>
+
+      <div id="success" class="success">
+        <div class="tick">&#10003;</div>
+        <h2>Admin account created</h2>
+        <p>Opening the login page...</p>
+      </div>
+    </main>
+
+    <script>
+      const form = document.getElementById('setup-form');
+      const errorEl = document.getElementById('error');
+      const submitBtn = document.getElementById('submit');
+      const formWrap = document.getElementById('form-wrap');
+      const success = document.getElementById('success');
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        errorEl.textContent = '';
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Creating...';
+
+        try {
+          const result = await window.setupAPI.createAdmin({
+            name: document.getElementById('name').value,
+            username: document.getElementById('username').value,
+            password: document.getElementById('password').value,
+            confirmPassword: document.getElementById('confirm').value,
+          });
+
+          if (!result || !result.ok) {
+            errorEl.textContent = (result && result.error) || 'Admin account could not be created.';
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Create Admin & Continue';
+            return;
+          }
+
+          formWrap.style.display = 'none';
+          success.style.display = 'block';
+        } catch (err) {
+          errorEl.textContent = (err && err.message) || 'Unexpected error. Please try again.';
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Create Admin & Continue';
+        }
+      });
+    </script>
+  </body>
+</html>

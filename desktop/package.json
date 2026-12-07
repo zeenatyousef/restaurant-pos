@@ -46,8 +46,12 @@
       "perMachine": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Restaurant POS"
+      "shortcutName": "Restaurant POS",
+      "include": "build/installer.nsh"
     },
     "icon": "build/icon.ico"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
   }
 }
