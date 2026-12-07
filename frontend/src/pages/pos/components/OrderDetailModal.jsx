@@ -75,6 +75,7 @@ export default function OrderDetailModal({
   const [actionLoading, setActionLoading] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('cash');
+  const [refundWarning, setRefundWarning] = useState('');
 
   useEffect(() => {
     if (!orderId) return;
@@ -82,6 +83,7 @@ export default function OrderDetailModal({
     setLoading(true);
     setError('');
     setConfirmCancel(false);
+    setRefundWarning('');
 
     api
       .getOrder(orderId)
@@ -122,6 +124,7 @@ export default function OrderDetailModal({
       const updated = await api.updateOrderStatus(order.id, nextStatus);
       setOrder(updated);
       setConfirmCancel(false);
+      setRefundWarning(updated?.refund_warning || '');
       onOrderUpdated(updated);
     } catch (err) {
       setError(err.message || 'Failed to update order status');
@@ -246,6 +249,12 @@ export default function OrderDetailModal({
                 {error && (
                   <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 text-xs font-semibold text-[#DC2626] dark:text-red-300">
                     {error}
+                  </div>
+                )}
+
+                {refundWarning && (
+                  <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-xs font-semibold text-amber-800 dark:text-amber-300">
+                    {refundWarning}
                   </div>
                 )}
 
@@ -432,7 +441,9 @@ export default function OrderDetailModal({
                             : 'bg-orange-100 text-[#EA580C] dark:bg-orange-950/60 dark:text-orange-400'
                         }`}
                       >
-                        {isPaid
+                        {order.payment_status === 'refunded'
+                          ? `Refunded (${(order.payment_method || 'cash').toUpperCase()})`
+                          : isPaid
                           ? `Paid (${(order.payment_method || 'cash').toUpperCase()})`
                           : 'Unpaid'}
                       </span>

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { query, withTransaction } from '../db.js';
+import { getOrCreateOpenShift } from '../utils/shifts.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { wakePrintWorker } from '../printing/worker.js';
 import { loadFullOrder, loadFullOrders } from '../services/orders.js';
@@ -19,7 +20,7 @@ const router = Router();
 const VALID_ORDER_TYPES = ['dine_in', 'takeaway', 'delivery'];
 const VALID_ORDER_STATUSES = ['placed', 'completed', 'cancelled'];
 const VALID_PAYMENT_METHODS = ['cash', 'card', 'online'];
-const VALID_PAYMENT_STATUSES = ['paid', 'unpaid'];
+const VALID_PAYMENT_STATUSES = ['paid', 'unpaid', 'refunded'];
 
 function normalizeStatusInput(status) {
   return status === 'pending' ? 'placed' : status;
@@ -260,18 +261,21 @@ router.post('/orders', requireAuth, requireRole('admin', 'cashier'), async (req,
         total
       );
 
+      // Stamp the order with the currently open shift (auto-open one if none exists)
+      const shiftId = await getOrCreateOpenShift(client, req.user.id);
+
       const { rows: orderRows } = await client.query(
         `INSERT INTO orders (
            order_date, order_no, order_type, table_no, customer_name, customer_phone,
            delivery_address, subtotal, discount, tax_percent, tax_amount, service_charge,
            delivery_charge, total, payment_method, payment_status, notes, created_by,
-           amount_received
+           amount_received, shift_id
          )
          VALUES (
            CURRENT_DATE, $1, $2, $3, $4, $5,
            $6, $7, $8, $9, $10, $11,
            $12, $13, $14, $15, $16, $17,
-           $18
+           $18, $19
          )
          RETURNING id`,
         [
@@ -293,6 +297,7 @@ router.post('/orders', requireAuth, requireRole('admin', 'cashier'), async (req,
           data.notes,
           req.user.id,
           amountReceived,
+          shiftId,
         ]
       );
 

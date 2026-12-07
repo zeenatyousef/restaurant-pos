@@ -93,8 +93,10 @@ CREATE TABLE orders (
     total            NUMERIC(10,2) NOT NULL DEFAULT 0,
     amount_received  NUMERIC(10,2) CHECK (amount_received >= 0),   -- cash handed over (cash payments)
     payment_method   TEXT          CHECK (payment_method IN ('cash', 'card', 'online')),
-    payment_status   TEXT          NOT NULL DEFAULT 'unpaid' CHECK (payment_status IN ('paid', 'unpaid')),
+    payment_status   TEXT          NOT NULL DEFAULT 'unpaid' CHECK (payment_status IN ('paid', 'unpaid', 'refunded')),
     notes            TEXT,
+    cancellation_reason TEXT,
+    shift_id         INT           REFERENCES shifts(id),
     created_by       INT           REFERENCES users(id),
     created_at       TIMESTAMPTZ   NOT NULL DEFAULT now(),
     UNIQUE (order_date, order_no)
@@ -122,6 +124,8 @@ CREATE TABLE print_jobs (
     printer    TEXT        NOT NULL CHECK (printer IN ('cashier', 'kitchen')),
     job_type   TEXT        NOT NULL DEFAULT 'order' CHECK (job_type IN ('order', 'cancel')),
     is_reprint BOOLEAN     NOT NULL DEFAULT FALSE,
+    job_type   TEXT        NOT NULL DEFAULT 'order'
+               CHECK (job_type IN ('order', 'cancel')),
     status     TEXT        NOT NULL DEFAULT 'pending'
                CHECK (status IN ('pending', 'printing', 'printed', 'failed', 'cancelled')),
     retries    INT         NOT NULL DEFAULT 0,
@@ -188,6 +192,7 @@ CREATE TABLE audit_log (
 -- ---------- Indexes ----------
 CREATE INDEX idx_orders_date           ON orders (order_date);
 CREATE INDEX idx_orders_status         ON orders (status);
+CREATE INDEX idx_orders_shift_id       ON orders (shift_id);
 CREATE INDEX idx_order_items_order     ON order_items (order_id);
 CREATE INDEX idx_print_jobs_status     ON print_jobs (status);
 CREATE INDEX idx_purchases_date        ON purchases (purchase_date);
@@ -259,5 +264,32 @@ INSERT INTO settings (key, value) VALUES
     ('delivery_charge',     '0'),
     ('cashier_printer',     'CASHIER_PRINTER_WINDOWS_NAME'),
     ('kitchen_printer_ip',  '192.168.1.50');
+
+-- ---------- Shifts (Z-report) ----------
+CREATE TABLE shifts (
+    id               SERIAL PRIMARY KEY,
+    opened_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    closed_at        TIMESTAMPTZ,
+    opened_by        INT REFERENCES users(id),
+    closed_by        INT REFERENCES users(id),
+    opening_cash     NUMERIC(10,2) NOT NULL DEFAULT 0,
+    closing_cash     NUMERIC(10,2),
+    status           TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
+    notes            TEXT,
+    sales_total      NUMERIC(10,2) NOT NULL DEFAULT 0,
+    cash_sales       NUMERIC(10,2) NOT NULL DEFAULT 0,
+    card_sales       NUMERIC(10,2) NOT NULL DEFAULT 0,
+    online_sales     NUMERIC(10,2) NOT NULL DEFAULT 0,
+    refunds_total     NUMERIC(10,2) NOT NULL DEFAULT 0,
+    discounts_total  NUMERIC(10,2) NOT NULL DEFAULT 0,
+    orders_count     INT NOT NULL DEFAULT 0,
+    cancelled_count  INT NOT NULL DEFAULT 0,
+    expected_cash    NUMERIC(10,2) NOT NULL DEFAULT 0,
+    variance         NUMERIC(10,2) NOT NULL DEFAULT 0,
+    summary          JSONB,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_shifts_closed_at ON shifts (closed_at);
 
 COMMIT;

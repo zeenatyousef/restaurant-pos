@@ -12,19 +12,17 @@ This guide explains how to set up the Khan Dera Restaurant POS system on the res
    - Download from https://www.postgresql.org/download/windows/.
    - During setup, write down the **password** you choose for the `postgres` user and the **port** (normally `5432`, or `55432` if changed).
 3. **Create the database and load the schema, menu, and migrations**:
-   Open **PowerShell** and run (replace `5432` with your port if different, and replace `YOUR_PASSWORD`):
+   Open **Command Prompt** or **PowerShell** and run (replace `5432` with your port if different, and replace `YOUR_PASSWORD`):
 
    ```powershell
-   $env:PGPASSWORD = "YOUR_PASSWORD"   # PowerShell. In Command Prompt use: set PGPASSWORD=YOUR_PASSWORD
-   & "C:\Program Files\PostgreSQL\18\bin\createdb.exe" -U postgres -h 127.0.0.1 -p 5432 restaurant_pos
-   & "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres -h 127.0.0.1 -p 5432 -d restaurant_pos -f "C:\restaurant-pos\docs\schema.sql"
-   & "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres -h 127.0.0.1 -p 5432 -d restaurant_pos -f "C:\restaurant-pos\docs\seed_menu.sql"
-   & "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres -h 127.0.0.1 -p 5432 -d restaurant_pos -f "C:\restaurant-pos\docs\migrations\001_print_jobs_last_attempt.sql"
-   & "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres -h 127.0.0.1 -p 5432 -d restaurant_pos -f "C:\restaurant-pos\docs\migrations\002_menu_items_archived.sql"
-   & "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres -h 127.0.0.1 -p 5432 -d restaurant_pos -f "C:\restaurant-pos\docs\migrations\003_users_token_version.sql"
-   & "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres -h 127.0.0.1 -p 5432 -d restaurant_pos -f "C:\restaurant-pos\docs\migrations\004_orders_amount_received.sql"
-   & "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres -h 127.0.0.1 -p 5432 -d restaurant_pos -f "C:\restaurant-pos\docs\migrations\005_print_jobs_cancelled.sql"
-   Remove-Item Env:PGPASSWORD   # clear the password when done
+   set PGPASSWORD=YOUR_PASSWORD
+   "C:\Program Files\PostgreSQL\18\bin\createdb.exe" -U postgres -h 127.0.0.1 -p 5432 restaurant_pos
+   "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres -h 127.0.0.1 -p 5432 -d restaurant_pos -f "C:\restaurant-pos\docs\schema.sql"
+   "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres -h 127.0.0.1 -p 5432 -d restaurant_pos -f "C:\restaurant-pos\docs\seed_menu.sql"
+   "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres -h 127.0.0.1 -p 5432 -d restaurant_pos -f "C:\restaurant-pos\docs\migrations\001_print_jobs_last_attempt.sql"
+   "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres -h 127.0.0.1 -p 5432 -d restaurant_pos -f "C:\restaurant-pos\docs\migrations\002_menu_items_archived.sql"
+   "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres -h 127.0.0.1 -p 5432 -d restaurant_pos -f "C:\restaurant-pos\docs\migrations\003_users_token_version.sql"
+   "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres -h 127.0.0.1 -p 5432 -d restaurant_pos -f "C:\restaurant-pos\docs\migrations\004_orders_amount_received.sql"
    ```
 
 ---
@@ -42,7 +40,7 @@ This guide explains how to set up the Khan Dera Restaurant POS system on the res
    PRINT_MODE=file
    CASHIER_PRINT_MODE=windows
    KITCHEN_PRINT_MODE=network
-   CASHIER_PRINTER=BIXOLON SRP-350plusIII
+   CASHIER_PRINTER=EPSON TM-T88V Receipt
    KITCHEN_PRINTER_IP=192.168.1.50
    KITCHEN_PRINTER_PORT=9100
    OPEN_DRAWER=true
@@ -84,46 +82,21 @@ This guide explains how to set up the Khan Dera Restaurant POS system on the res
 
 ---
 
-## 4. Set Up the Printers (Bixolon SRP-350plusIII)
+## 4. Set Up the Two Printers
 
-### A. Choose a Printer Setup (`backend\.env`)
-
-Choose **one** of the three setups below and add its lines to `backend\.env`:
-
-1. **ONE Bixolon printer** (for both cashier and kitchen slips):
-   ```env
-   CASHIER_PRINT_MODE=windows
-   KITCHEN_PRINT_MODE=windows
-   CASHIER_PRINTER=BIXOLON SRP-350plusIII
-   OPEN_DRAWER=true
+### A. Cashier USB Printer (Windows mode)
+1. Install the USB thermal printer's official Windows driver from the manufacturer CD/website.
+2. Find its **exact** Windows printer name by opening **Control Panel -> Devices and Printers** or running in PowerShell:
+   ```powershell
+   Get-Printer | Select-Object Name
    ```
-   *(Kitchen slips automatically use the same `CASHIER_PRINTER` by default, and the cash drawer opens only on cashier slips.)*
+3. Put that exact name into `CASHIER_PRINTER` in `backend\.env` (and/or in **Admin -> Settings -> Cashier Printer**).
+4. Set `CASHIER_PRINT_MODE=windows` and `OPEN_DRAWER=true` (if a cash drawer is plugged into the printer's RJ11 port).
 
-2. **TWO USB Bixolon printers** (Windows mode):
-   Add `KITCHEN_PRINTER` with the exact Windows name of the second printer:
-   ```env
-   CASHIER_PRINT_MODE=windows
-   KITCHEN_PRINT_MODE=windows
-   CASHIER_PRINTER=BIXOLON SRP-350plusIII
-   KITCHEN_PRINTER=<exact Windows name of the second printer>
-   OPEN_DRAWER=true
-   ```
-
-3. **Kitchen Bixolon on Ethernet** (Network mode):
-   Create a **DHCP Reservation (Static IP)** for the kitchen printer's MAC address in your router (e.g. `192.168.1.50`), then set:
-   ```env
-   KITCHEN_PRINT_MODE=network
-   KITCHEN_PRINTER_IP=192.168.1.50
-   KITCHEN_PRINTER_PORT=9100
-   ```
-
-### B. Bixolon SRP-350plusIII notes
-- Install the official Windows driver from **bixolon.com**.
-- Find the exact Windows printer name by running `Get-Printer | Select-Object Name` in PowerShell (or Control Panel -> Devices and Printers).
-- Printing uses raw ESC/POS bytes, so setting a Windows default printer is not required.
-- Plug the cash drawer cable into the printer's **RJ11 port** (`OPEN_DRAWER=true` opens it for cashier slips only, never kitchen slips).
-- Print a self-test page (hold the **Feed** button while powering on the printer) to check USB, Ethernet IP/MAC, or serial details.
-- Slips are **42 characters wide**; check line wrapping on the first real print, and test the cash drawer once.
+### B. Kitchen LAN Printer (Network mode)
+1. Connect the kitchen thermal printer to the restaurant router with an Ethernet cable and print its network self-test page to see its current IP and MAC address.
+2. Log in to your WiFi router and create a **DHCP Reservation (Static IP)** for the kitchen printer's MAC address (e.g. `192.168.1.50`), so its IP never changes after a power cut.
+3. Put that IP into `KITCHEN_PRINTER_IP` in `backend\.env` (and/or **Admin -> Settings -> Kitchen Printer IP**), with `KITCHEN_PRINTER_PORT=9100` and `KITCHEN_PRINT_MODE=network`.
 
 ### C. Test Both Printers
 Log in as admin and call `POST /api/printers/test` (or use the Admin Panel printer test button):
@@ -173,16 +146,13 @@ Open **Task Scheduler -> Create Task** -> Trigger: *At startup* -> Action: *Star
 
 1. **Prevent Windows from sleeping** (otherwise tablets lose connection and 3:00 AM backups won't run):
    Open **Settings -> System -> Power & sleep** (or Control Panel -> Power Options) and set **Sleep: Never** when plugged in.
-2. **Automatic Daily Backups** (no Task Scheduler needed for backups):
-   - The server backs up the database by itself every night after `BACKUP_HOUR` (`3` = 3:00 AM), and on startup if today's backup is missing. It only runs while the server is running, so make sure the server starts with Windows (section above).
-   - No password prompt: the server takes the password from `DATABASE_URL` in `backend\.env`. Never write the password in any script or chat.
-   - Backups are saved as `restaurant_pos_YYYY-MM-DD_HHmm.dump` in `BACKUP_DIR` (last 30 kept). The folder is created automatically, but the **drive must exist**: if the PC has no `D:` drive, use e.g. `BACKUP_DIR=C:\restaurant-pos-backups`.
-   - Check once after setup: restart the server, then confirm a new `.dump` file appears in `BACKUP_DIR`.
-3. **Copy Off the PC** (if the PC dies, local backups die with it):
-   - Best: install **Google Drive for desktop**, sign in with the restaurant's account, and set `BACKUP_DIR` to a folder inside it, e.g. `BACKUP_DIR=G:\My Drive\restaurant-pos-backups`. Every backup then uploads automatically. Restart the server after changing `.env`.
-   - Also, once a week, copy the newest `.dump` file onto a **USB drive** kept outside the restaurant.
-   - Running a manual backup or restore in PowerShell: set the password with `$env:PGPASSWORD = "..."` (not `set`), only on that PC, and clear it afterwards with `Remove-Item Env:PGPASSWORD`.
+2. **Automatic Daily Backups**:
+   - The server automatically backs up the database every night after `BACKUP_HOUR` (`3` = 3:00 AM) and on startup if today's backup is missing.
+   - Backups are saved in `%APPDATA%\restaurant-pos-backups\restaurant_pos_YYYY-MM-DD_HHmm.dump` (last 30 kept).
+3. **Weekly Off-PC Copy**:
+   - Once a week, copy the newest `.dump` file from `%APPDATA%\restaurant-pos-backups\` onto a **USB drive** or **Google Drive** so a hard drive failure never loses your records.
    - To restore a backup on a new PC, see [RESTORE.md](RESTORE.md).
+   - **Deployment day check:** after going live, open **Admin -> Backup Now** and confirm a `.dump` file is created in `%APPDATA%\restaurant-pos-backups\` (size > 0). If the folder is missing or empty, set `BACKUP_DIR` in `backend\.env` to a valid writable path and retry.
 
 ---
 

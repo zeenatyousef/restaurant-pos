@@ -408,8 +408,26 @@ function mockUpdateOrderStatus(id, status) {
   if (index === -1) {
     return Promise.reject(new Error('Order not found'));
   }
-  mockOrders[index] = { ...mockOrders[index], status };
-  return wait(cloneOrder(mockOrders[index]));
+  const existing = mockOrders[index];
+  const wasPaid = status === 'cancelled' && existing.payment_status === 'paid';
+  const refundAmount = wasPaid ? Number(existing.total || 0) : 0;
+  const updated = {
+    ...existing,
+    status,
+    ...(wasPaid
+      ? { payment_status: 'refunded', amount_received: 0 }
+      : {}),
+    ...(status === 'cancelled' && existing.cancellation_reason === undefined
+      ? {}
+      : {}),
+  };
+  mockOrders[index] = updated;
+  const result = cloneOrder(updated);
+  if (wasPaid) {
+    result.refund_warning = `Paid order cancelled - refund of Rs ${refundAmount} required`;
+    result.refund_amount = refundAmount;
+  }
+  return wait(result);
 }
 
 function mockUpdateOrderPayment(id, payment) {
@@ -1114,6 +1132,20 @@ async function request(method, path, body) {
   return res.json();
 }
 
+// Mock mode backup list so the Settings backup card works without a backend
+let mockBackupList = [];
+
+function mockCreateBackup() {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const name = `restaurant_pos_${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(
+    now.getDate()
+  )}_${pad(now.getHours())}${pad(now.getMinutes())}.dump`;
+  const entry = { name, size: 2411724, date: now.toISOString() };
+  mockBackupList = [entry, ...mockBackupList];
+  return wait(entry);
+}
+
 export const api = {
   isMock: USE_MOCK,
   getAuthToken: () => authToken,
@@ -1274,6 +1306,14 @@ export const api = {
     const query = qs.toString();
     return request('GET', `/reports/purchases${query ? `?${query}` : ''}`);
   },
+  getShiftPreview: () =>
+    USE_MOCK ? wait({}) : request('GET', '/shifts/preview'),
+  openShift: (payload) =>
+    USE_MOCK ? wait({}) : request('POST', '/shifts/open', payload),
+  closeShift: (payload) =>
+    USE_MOCK ? wait({}) : request('POST', '/shifts/close', payload),
+  getShifts: () =>
+    USE_MOCK ? wait([]) : request('GET', '/shifts'),
   getProfitReport: (params = {}) => {
     if (USE_MOCK) return mockGetMonthlyReport(params.year);
     const qs = new URLSearchParams();
@@ -1349,6 +1389,9 @@ export const api = {
     }
     return data;
   },
+  getBackups: () =>
+    USE_MOCK ? wait(mockBackupList.map((b) => ({ ...b }))) : request('GET', '/admin/backups'),
+  runBackup: () => (USE_MOCK ? mockCreateBackup() : request('POST', '/admin/backup', {})),
   testPrinter: (printer) =>
     USE_MOCK
       ? new Promise((resolve) =>

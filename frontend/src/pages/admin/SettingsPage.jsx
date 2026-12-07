@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Printer, Save } from 'lucide-react';
+import { Database, Printer, Save } from 'lucide-react';
 import { api } from '../../api';
 import {
   Button,
@@ -8,11 +8,10 @@ import {
   Input,
   LoadingSkeleton,
   PageHeader,
-  useToast,
+  SuccessBanner,
 } from '../../components';
 
 export default function SettingsPage() {
-  const toast = useToast();
   const [form, setForm] = useState({
     restaurant_name: '',
     address: '',
@@ -27,12 +26,16 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testingPrinter, setTestingPrinter] = useState(null);
-  const [loadError, setLoadError] = useState('');
+  const [backups, setBackups] = useState([]);
+  const [backupsLoading, setBackupsLoading] = useState(true);
+  const [backingUp, setBackingUp] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
 
   const loadSettings = useCallback(async () => {
     try {
       setLoading(true);
-      setLoadError('');
+      setError('');
       const data = await api.getSettings();
       if (data) {
         setForm({
@@ -48,21 +51,50 @@ export default function SettingsPage() {
         });
       }
     } catch (err) {
-      setLoadError(err.message || 'Failed to load settings');
+      setError(err.message || 'Failed to load settings');
     } finally {
       setLoading(false);
     }
   }, []);
 
+  const loadBackups = useCallback(async () => {
+    try {
+      const list = await api.getBackups();
+      setBackups(Array.isArray(list) ? list : []);
+    } catch (err) {
+      setError(err.message || 'Failed to load backups');
+    } finally {
+      setBackupsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     loadSettings();
-  }, [loadSettings]);
+    loadBackups();
+  }, [loadSettings, loadBackups]);
+
+  const handleBackupNow = async () => {
+    setError('');
+    setSuccess('');
+    try {
+      setBackingUp(true);
+      const res = await api.runBackup();
+      setSuccess(`Backup created: ${res?.name || 'done'}`);
+      await loadBackups();
+    } catch (err) {
+      setError(err.message || 'Backup failed');
+    } finally {
+      setBackingUp(false);
+    }
+  };
 
   const handleSave = async (e) => {
     e.preventDefault();
+    setError('');
+    setSuccess('');
 
     if (!form.restaurant_name.trim()) {
-      toast.error('Restaurant name is required.');
+      setError('Restaurant name is required.');
       return;
     }
     const tax = Number(form.tax_percent);
@@ -71,14 +103,12 @@ export default function SettingsPage() {
     if (
       Number.isNaN(tax) ||
       tax < 0 ||
-      tax > 100 ||
       Number.isNaN(service) ||
       service < 0 ||
-      service > 100 ||
       Number.isNaN(delivery) ||
       delivery < 0
     ) {
-      toast.error('Tax % and service charge % must be 0-100, and delivery charge >= 0.');
+      setError('Tax %, service charge %, and delivery charge must be >= 0.');
       return;
     }
 
@@ -95,9 +125,9 @@ export default function SettingsPage() {
         cashier_printer: form.cashier_printer.trim(),
         kitchen_printer_ip: form.kitchen_printer_ip.trim(),
       });
-      toast.success('Settings saved successfully.');
+      setSuccess('Settings saved successfully.');
     } catch (err) {
-      toast.error(err.message || 'Failed to save settings');
+      setError(err.message || 'Failed to save settings');
     } finally {
       setSaving(false);
     }
@@ -106,17 +136,27 @@ export default function SettingsPage() {
   const handleTestPrinter = async (printer) => {
     try {
       setTestingPrinter(printer);
+      setError('');
+      setSuccess('');
       const res = await api.testPrinter(printer);
-      toast.success(
+      setSuccess(
         res?.message ||
           `Test print sent to ${printer === 'cashier' ? 'cashier' : 'kitchen'} printer.`
       );
     } catch (err) {
-      toast.error(err.message || `Failed to test ${printer} printer`);
+      setError(err.message || `Failed to test ${printer} printer`);
     } finally {
       setTestingPrinter(null);
     }
   };
+
+  const formatSize = (bytes) => {
+    if (bytes === undefined || bytes === null) return '';
+    const mb = bytes / (1024 * 1024);
+    return mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`;
+  };
+
+  const lastBackup = backups[0];
 
   if (loading) {
     return (
@@ -143,7 +183,8 @@ export default function SettingsPage() {
         }
       />
 
-      <ErrorBanner message={loadError} onRetry={loadSettings} />
+      <ErrorBanner message={error} onRetry={loadSettings} />
+      <SuccessBanner message={success} onDismiss={() => setSuccess('')} />
 
       <form id="settings-form" onSubmit={handleSave} className="space-y-5">
         <Card
@@ -195,7 +236,6 @@ export default function SettingsPage() {
               label="Tax (%)"
               type="number"
               min="0"
-              max="100"
               step="0.5"
               value={form.tax_percent}
               onChange={(e) =>
@@ -207,7 +247,6 @@ export default function SettingsPage() {
               label="Service Charge (%)"
               type="number"
               min="0"
-              max="100"
               step="0.5"
               value={form.service_charge_percent}
               onChange={(e) =>
@@ -249,7 +288,9 @@ export default function SettingsPage() {
                 onClick={() => handleTestPrinter('cashier')}
               >
                 <Printer className="w-4 h-4" />
-                {testingPrinter === 'cashier' ? 'Printing...' : 'Test Print (Cashier)'}
+                {testingPrinter === 'cashier'
+                  ? 'Testing Cashier Printer...'
+                  : 'Test Print (Cashier)'}
               </Button>
             </div>
 
@@ -269,10 +310,47 @@ export default function SettingsPage() {
                 onClick={() => handleTestPrinter('kitchen')}
               >
                 <Printer className="w-4 h-4" />
-                {testingPrinter === 'kitchen' ? 'Printing...' : 'Test Print (Kitchen)'}
+                {testingPrinter === 'kitchen'
+                  ? 'Testing Kitchen Printer...'
+                  : 'Test Print (Kitchen)'}
               </Button>
             </div>
           </div>
+        </Card>
+
+        <Card
+          title="Backups"
+          subtitle="Automatic daily database backup (last 30 kept)"
+          action={
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={backingUp}
+              onClick={handleBackupNow}
+            >
+              <Database className="w-4 h-4" />
+              {backingUp ? 'Backing up...' : 'Backup Now'}
+            </Button>
+          }
+        >
+          {backupsLoading ? (
+            <p className="text-sm text-[var(--pos-muted)]">Checking backups...</p>
+          ) : lastBackup ? (
+            <div className="space-y-1">
+              <div className="text-sm font-semibold text-[var(--pos-text)] break-all">
+                {lastBackup.name}
+              </div>
+              <div className="text-xs text-[var(--pos-muted)]">
+                Last backup: {new Date(lastBackup.date).toLocaleString()} ·{' '}
+                {formatSize(lastBackup.size)}
+                {backups.length > 1 ? ` · ${backups.length} backups stored` : ''}
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-[var(--pos-muted)]">
+              No backups found yet — click Backup Now to create one.
+            </p>
+          )}
         </Card>
       </form>
     </div>

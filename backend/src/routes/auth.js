@@ -149,4 +149,48 @@ router.post('/auth/verify-pin', requireAuth, async (req, res) => {
   }
 });
 
+
+router.post('/auth/signup', async (req, res) => {
+  try {
+    const ip = req.ip || req.socket?.remoteAddress || '';
+    const isLocal = ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+    if (!config.allowSignup && !isLocal) {
+      return res.status(403).json({ error: 'Signup is disabled' });
+    }
+
+    const { username, password, name } = req.body || {};
+    if (typeof username !== 'string' || !username.trim() ||
+        typeof password !== 'string' || !password) {
+      return res.status(400).json({ error: 'Username and password are required' });
+    }
+
+    const cleanUsername = username.trim();
+    const { rows: existing } = await query(
+      'SELECT id FROM users WHERE lower(username) = lower($1)',
+      [cleanUsername]
+    );
+    if (existing.length > 0) {
+      return res.status(409).json({ error: 'Username already taken' });
+    }
+
+    validatePasswordForRole(password, 'cashier', 'password');
+    const passwordHash = await bcrypt.hash(password, 10);
+
+    const { rows } = await query(
+      `INSERT INTO users (name, username, password_hash, role, is_active)
+       VALUES ($1, $2, $3, 'cashier', FALSE)
+       RETURNING id, name, username, role, is_active`,
+      [typeof name === 'string' && name.trim() ? name.trim() : cleanUsername, cleanUsername, passwordHash]
+    );
+
+    return res.status(201).json({
+      ok: true,
+      user: rows[0],
+      message: 'Account created. An admin must activate it before login.',
+    });
+  } catch (err) {
+    return handleRouteError(res, err, 'POST /auth/signup');
+  }
+});
+
 export default router;

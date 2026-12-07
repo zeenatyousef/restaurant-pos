@@ -1,40 +1,39 @@
 import {
   SLIP_WIDTH,
+  centerLine,
   divider,
   formatOrderDateTime,
   formatOrderTypeLabel,
-  lrLine,
   toAscii,
   wrapText,
 } from './format.js';
 
-// Kitchen cancellation slip (42 chars wide, NO prices).
-export function buildCancelSlip(order = {}, reason = null) {
+export function buildCancelSlip(order = {}) {
   const lines = [];
 
   lines.push(divider('='));
-  lines.push('## CANCELLED');
+  lines.push(centerLine('*** ORDER CANCELLED ***'));
+  lines.push(centerLine(`ORDER #${order.order_no ?? '-'}`));
   lines.push(divider('='));
 
+  const typeLabel = formatOrderTypeLabel(order.order_type);
   const timeLabel = formatOrderDateTime(order);
-  lines.push(lrLine(`Order #${order.order_no ?? '-'}`, timeLabel));
+  lines.push(`${typeLabel} | ${timeLabel}`);
 
-  const typeOrTable =
-    order.order_type === 'dine_in' && order.table_no
-      ? `Table: ${toAscii(order.table_no)}`
-      : formatOrderTypeLabel(order.order_type);
-  lines.push(...wrapText(typeOrTable));
-
-  const rawReason = reason ?? order.cancel_reason;
-  if (rawReason !== null && rawReason !== undefined && String(rawReason).trim()) {
-    const cleanReason = toAscii(rawReason);
-    lines.push(divider('-'));
-    lines.push(
-      ...wrapText(cleanReason ? `Reason: ${cleanReason}` : 'Reason: [non-English text]')
-    );
+  if (order.cancellation_reason) {
+    lines.push(...wrapText(`Reason: ${order.cancellation_reason}`));
+  }
+  if (order.cashier_name) {
+    lines.push(...wrapText(`By: ${order.cashier_name}`));
   }
 
+  lines.push(divider('-'));
+  lines.push('Items (cancelled):');
+  for (const item of order.items || []) {
+    const name = toAscii(item.name_print || item.item_name || 'Item');
+    lines.push(`${item.qty} x ${name}`);
+  }
   lines.push(divider('='));
 
-  return lines.map((line) => line.slice(0, SLIP_WIDTH));
+  return lines;
 }
