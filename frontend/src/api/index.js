@@ -12,7 +12,7 @@ import initialSettings from '../mock/settings.json';
 import initialUsers from '../mock/users.json';
 import initialExpenses from '../mock/expenses.json';
 
-const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false';
+const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
 const MOCK_ADMIN_PIN = import.meta.env.VITE_ADMIN_PIN || '1234';
 const wait = (data) => new Promise((resolve) => setTimeout(() => resolve(data), 200));
 
