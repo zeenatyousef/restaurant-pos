@@ -168,9 +168,6 @@ describe('receipt online and card payment lines', () => {
       expect(lines.every((line) => line.length <= SLIP_WIDTH)).toBe(true);
     }
   });
-
-    expect(lines.some((line) => /Cash Received|Change/.test(line))).toBe(false);
-  });
 });
 
 describe('receipt header formatting, long names, and ESC/POS bytes', () => {
