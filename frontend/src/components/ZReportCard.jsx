@@ -1,49 +1,71 @@
 import { formatRs } from './format.js';
 
 function num(value) {
-  const n = Number(value ?? 0);
+  if (value === null || value === undefined || value === '') return 0;
+  const n = Number(value);
   return Number.isFinite(n) ? n : 0;
 }
+
+function hasVal(value) {
+  return value !== null && value !== undefined;
+}
+
+const LIVE_SUMMARY_KEYS = [
+  'salesTotal',
+  'cashSalesGross',
+  'cardSales',
+  'onlineSales',
+  'cashRefunds',
+  'cardRefunds',
+  'onlineRefunds',
+  'expectedCash',
+];
 
 export function normalizeZReport(data) {
   if (!data) return null;
   const s = data.summary && typeof data.summary === 'object' ? data.summary : {};
-  const openingCash = num(data.opening_cash ?? data.openingCash ?? s.openingCash);
+
+  // Open-shift previews merge raw DB rows (snake_case DEFAULT 0) with live camelCase summary;
+  // prefer camelCase / nested summary when live summary is present, and snake_case for closed DB rows.
+  const preferLiveCamel =
+    data.status === 'open' || LIVE_SUMMARY_KEYS.some((key) => data[key] !== undefined);
+
+  const pick = (camelKey, snakeKey, summaryKey = camelKey) => {
+    if (preferLiveCamel) {
+      return data[camelKey] ?? s[summaryKey] ?? data[snakeKey];
+    }
+    return data[camelKey] ?? data[snakeKey] ?? s[summaryKey];
+  };
+
+  const openingCash = num(pick('openingCash', 'opening_cash'));
   const cashSalesGross = num(
-    data.cash_sales_gross ??
-      data.cashSalesGross ??
-      s.cashSalesGross ??
-      data.cash_sales ??
-      data.cashSales
+    preferLiveCamel
+      ? data.cashSalesGross ?? s.cashSalesGross ?? data.cash_sales_gross ?? data.cashSales ?? data.cash_sales
+      : data.cash_sales_gross ?? data.cashSalesGross ?? s.cashSalesGross ?? data.cash_sales ?? data.cashSales
   );
   const cashRefunds = num(
-    data.cash_refunds ??
-      data.cashRefunds ??
-      s.cashRefunds ??
-      data.refunds_total ??
-      data.refundsTotal
+    preferLiveCamel
+      ? data.cashRefunds ?? s.cashRefunds ?? data.cash_refunds ?? data.refundsTotal ?? data.refunds_total
+      : data.cash_refunds ?? data.cashRefunds ?? s.cashRefunds ?? data.refunds_total ?? data.refundsTotal
   );
-  const cardRefunds = num(data.card_refunds ?? data.cardRefunds ?? s.cardRefunds);
-  const onlineRefunds = num(data.online_refunds ?? data.onlineRefunds ?? s.onlineRefunds);
-  const cardSales = num(data.card_sales ?? data.cardSales ?? s.cardSales);
-  const onlineSales = num(data.online_sales ?? data.onlineSales ?? s.onlineSales);
-  const salesTotal = num(data.sales_total ?? data.salesTotal ?? s.salesTotal);
-  const discountsTotal = num(data.discounts_total ?? data.discountsTotal ?? s.discountsTotal);
-  const ordersCount = num(data.orders_count ?? data.ordersCount ?? s.ordersCount);
-  const cancelledCount = num(data.cancelled_count ?? data.cancelledCount ?? s.cancelledCount);
+  const cardRefunds = num(pick('cardRefunds', 'card_refunds'));
+  const onlineRefunds = num(pick('onlineRefunds', 'online_refunds'));
+  const cardSales = num(pick('cardSales', 'card_sales'));
+  const onlineSales = num(pick('onlineSales', 'online_sales'));
+  const salesTotal = num(pick('salesTotal', 'sales_total'));
+  const discountsTotal = num(pick('discountsTotal', 'discounts_total'));
+  const ordersCount = num(pick('ordersCount', 'orders_count'));
+  const cancelledCount = num(pick('cancelledCount', 'cancelled_count'));
   const expectedCash =
-    data.expected_cash !== undefined || data.expectedCash !== undefined || s.expectedCash !== undefined
-      ? num(data.expected_cash ?? data.expectedCash ?? s.expectedCash)
+    hasVal(data.expectedCash) || hasVal(data.expected_cash) || hasVal(s.expectedCash)
+      ? num(pick('expectedCash', 'expected_cash'))
       : Math.round((openingCash + cashSalesGross - cashRefunds) * 100) / 100;
 
   const hasClosing =
-    data.closing_cash !== null &&
-    data.closing_cash !== undefined ||
-    data.closingCash !== null &&
-    data.closingCash !== undefined;
-  const closingCash = hasClosing ? num(data.closing_cash ?? data.closingCash) : null;
+    hasVal(data.closingCash) || hasVal(data.closing_cash) || hasVal(s.closingCash);
+  const closingCash = hasClosing ? num(pick('closingCash', 'closing_cash')) : null;
   const variance =
-    data.variance !== null && data.variance !== undefined ? num(data.variance) : null;
+    hasVal(data.variance) || hasVal(s.variance) ? num(data.variance ?? s.variance) : null;
 
   return {
     id: data.id,

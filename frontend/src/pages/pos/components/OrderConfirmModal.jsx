@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   CreditCard,
   ShoppingBag,
+  Smartphone,
   StickyNote,
   UtensilsCrossed,
   X,
@@ -105,6 +106,8 @@ export default function OrderConfirmModal({
             <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-[var(--pos-surface)] text-[var(--pos-text)] border border-[var(--pos-border)] capitalize">
               {paymentMethod === 'cash' ? (
                 <Banknote className="w-3.5 h-3.5 text-[#16A34A]" />
+              ) : paymentMethod === 'online' ? (
+                <Smartphone className="w-3.5 h-3.5 text-blue-600" />
               ) : (
                 <CreditCard className="w-3.5 h-3.5 text-[#EA580C]" />
               )}

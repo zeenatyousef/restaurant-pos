@@ -498,6 +498,8 @@ export default function OrdersScreen({
                           <span className="capitalize font-medium text-[var(--pos-text)]">
                             {order.payment_status === 'paid'
                               ? `${order.payment_method || 'cash'} · Paid`
+                              : order.payment_status === 'refunded'
+                              ? `${order.payment_method || 'cash'} · Refunded`
                               : order.payment_method
                               ? `${order.payment_method} · Unpaid`
                               : 'Unpaid'}

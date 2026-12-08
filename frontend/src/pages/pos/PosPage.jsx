@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertCircle,
   AlertTriangle,
@@ -6,6 +7,7 @@ import {
   ClipboardList,
   Clock,
   KeyRound,
+  LayoutDashboard,
   LogOut,
   Maximize2,
   Minimize2,
@@ -793,6 +795,7 @@ export default function PosPage({ user, onLogout }) {
       created = await api.createOrder(payload);
     } catch (err) {
       const msg = err.message || 'Failed to place order';
+      setReviewOpen(false);
       setValidationError(msg);
       showToast('error', msg);
       placingRef.current = false;
@@ -1176,6 +1179,17 @@ export default function PosPage({ user, onLogout }) {
 
           {user && (
             <div className="flex items-center gap-2 pl-2 border-l border-slate-700">
+              {user.role === 'admin' && (
+                <Link
+                  to="/admin"
+                  aria-label="Admin panel"
+                  title="Admin panel"
+                  className="h-11 w-11 sm:w-auto sm:px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs sm:text-sm font-semibold text-slate-200 hover:text-white flex items-center justify-center gap-1.5 transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
+                >
+                  <LayoutDashboard className="w-4 h-4 shrink-0 text-orange-400" />
+                  <span className="hidden sm:inline">Admin panel</span>
+                </Link>
+              )}
               <div className="text-right leading-tight">
                 <p className="text-xs sm:text-sm font-semibold text-white">
                   {user.name || user.username}
@@ -1223,7 +1237,7 @@ export default function PosPage({ user, onLogout }) {
       {toast && (
         <div
           role="status"
-          className={`fixed top-16 right-4 left-4 sm:left-auto z-50 sm:max-w-md rounded-2xl px-4 py-3 shadow-xl border flex items-center justify-between gap-3 transition duration-150 ${
+          className={`fixed top-16 right-4 left-4 sm:left-auto z-[70] sm:max-w-md rounded-2xl px-4 py-3 shadow-xl border flex items-center justify-between gap-3 transition duration-150 ${
             toast.type === 'error'
               ? 'bg-[#DC2626] text-white border-red-700'
               : 'bg-[#0F172A] text-white border-slate-700'

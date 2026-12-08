@@ -154,4 +154,57 @@ describe('CartPanel & OrderConfirmModal total / validation logic', () => {
     expect(screen.getByText(/Cash Received: Rs 3,000/i)).toBeInTheDocument();
     expect(screen.getByText(/Change: Rs 400/i)).toBeInTheDocument();
   });
+
+  it('supports Online payment option and hides Amount Received for online and card', async () => {
+    const user = userEvent.setup();
+    const onPaymentMethodChange = vi.fn();
+    const { rerender } = render(
+      <CartPanel
+        {...makeCartProps({
+          paymentMethod: 'cash',
+          cashReceived: '3000',
+          onPaymentMethodChange,
+        })}
+      />
+    );
+
+    expect(screen.getByRole('button', { name: 'Cash' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Card' })).toBeInTheDocument();
+    const onlineBtn = screen.getByRole('button', { name: 'Online' });
+    expect(onlineBtn).toBeInTheDocument();
+    expect(screen.getByLabelText(/Amount Received/i)).toBeInTheDocument();
+
+    await user.click(onlineBtn);
+    expect(onPaymentMethodChange).toHaveBeenCalledWith('online');
+
+    rerender(<CartPanel {...makeCartProps({ paymentMethod: 'online', cashReceived: '3000' })} />);
+    expect(screen.queryByLabelText(/Amount Received/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Change to Return/i)).not.toBeInTheDocument();
+
+    rerender(<CartPanel {...makeCartProps({ paymentMethod: 'card', cashReceived: '3000' })} />);
+    expect(screen.queryByLabelText(/Amount Received/i)).not.toBeInTheDocument();
+  });
+
+  it('OrderConfirmModal displays online payment method without cash summary', () => {
+    render(
+      <OrderConfirmModal
+        open={true}
+        items={sampleItems}
+        orderType="dine_in"
+        tableNo="5"
+        customerPhone=""
+        deliveryAddress=""
+        paymentMethod="online"
+        subtotal={2600}
+        total={2600}
+        cashReceived="3000"
+        submitting={false}
+        onBack={vi.fn()}
+        onConfirm={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('online')).toBeInTheDocument();
+    expect(screen.queryByText(/Cash Received:/i)).not.toBeInTheDocument();
+  });
 });

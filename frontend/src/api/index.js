@@ -392,9 +392,8 @@ function mockCreateOrder(payload) {
     for (const job of createdJobs) {
       if (shouldFailPrinter(job.printer)) {
         job.status = 'failed';
-        job.last_error = `${
-          job.printer === 'cashier' ? 'Cashier' : 'Kitchen'
-        } printer offline (simulated failure)`;
+        job.last_error = `${job.printer === 'cashier' ? 'Cashier' : 'Kitchen'
+          } printer offline (simulated failure)`;
       } else {
         job.status = 'printed';
         job.last_error = null;
@@ -542,9 +541,11 @@ function mockCloseShift(payload = {}) {
     cash_sales: summary.cashSalesGross,
     cash_sales_gross: summary.cashSalesGross,
     card_sales: summary.cardSales,
+    online_sales: summary.onlineSales,
     refunds_total: summary.cashRefunds,
     cash_refunds: summary.cashRefunds,
     card_refunds: summary.cardRefunds,
+    online_refunds: summary.onlineRefunds,
     discounts_total: summary.discountsTotal,
     orders_count: summary.ordersCount,
     cancelled_count: summary.cancelledCount,
@@ -572,9 +573,11 @@ function mockGetShifts() {
           cash_sales: sum.cashSalesGross,
           cash_sales_gross: sum.cashSalesGross,
           card_sales: sum.cardSales,
+          online_sales: sum.onlineSales,
           refunds_total: sum.cashRefunds,
           cash_refunds: sum.cashRefunds,
           card_refunds: sum.cardRefunds,
+          online_refunds: sum.onlineRefunds,
           orders_count: sum.ordersCount,
           cancelled_count: sum.cancelledCount,
           expected_cash: sum.expectedCash,
@@ -656,9 +659,8 @@ function mockRetryPrintJob(jobId) {
   job.retries += 1;
   if (shouldFailPrinter(job.printer)) {
     job.status = 'failed';
-    job.last_error = `${
-      job.printer === 'cashier' ? 'Cashier' : 'Kitchen'
-    } printer still offline (attempt #${job.retries})`;
+    job.last_error = `${job.printer === 'cashier' ? 'Cashier' : 'Kitchen'
+      } printer still offline (attempt #${job.retries})`;
     return new Promise((_, reject) =>
       setTimeout(() => reject(new Error(job.last_error)), 250)
     );
@@ -1392,8 +1394,8 @@ export const api = {
       return String(pin).trim() === MOCK_ADMIN_PIN
         ? wait({ ok: true })
         : new Promise((_, reject) =>
-            setTimeout(() => reject(new Error('Incorrect admin PIN')), 150)
-          );
+          setTimeout(() => reject(new Error('Incorrect admin PIN')), 150)
+        );
     }
     return request('POST', '/auth/verify-pin', { pin });
   },
@@ -1546,19 +1548,18 @@ export const api = {
   testPrinter: (printer) =>
     USE_MOCK
       ? new Promise((resolve) =>
-          setTimeout(
-            () =>
-              resolve({
-                ok: true,
-                printer,
-                message: `Test slip printed to ${printer} printer (${
-                  printer === 'cashier'
-                    ? mockSettings.cashier_printer
-                    : mockSettings.kitchen_printer_ip
+        setTimeout(
+          () =>
+            resolve({
+              ok: true,
+              printer,
+              message: `Test slip printed to ${printer} printer (${printer === 'cashier'
+                ? mockSettings.cashier_printer
+                : mockSettings.kitchen_printer_ip
                 })`,
-              }),
-            300
-          )
+            }),
+          300
         )
+      )
       : request('POST', '/printers/test', { printer }),
 };

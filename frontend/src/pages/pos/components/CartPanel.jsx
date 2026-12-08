@@ -7,6 +7,7 @@ import {
   PauseCircle,
   Plus,
   ShoppingBag,
+  Smartphone,
   StickyNote,
   Trash2,
   UtensilsCrossed,
@@ -26,6 +27,7 @@ const ORDER_TYPES = [
 const PAYMENT_METHODS = [
   { value: 'cash', label: 'Cash', Icon: Banknote },
   { value: 'card', label: 'Card', Icon: CreditCard },
+  { value: 'online', label: 'Online', Icon: Smartphone },
 ];
 
 const QUICK_CASH_AMOUNTS = [500, 1000, 2000, 5000];
@@ -431,7 +433,7 @@ export default function CartPanel({
             <span className="block text-xs font-semibold text-[var(--pos-muted)] mb-1.5">
               Payment Method
             </span>
-            <div className="grid grid-cols-2 gap-1.5 bg-[var(--pos-surface)] p-1 rounded-xl border border-[var(--pos-border)]">
+            <div className="grid grid-cols-3 gap-1.5 bg-[var(--pos-surface)] p-1 rounded-xl border border-[var(--pos-border)]">
               {PAYMENT_METHODS.map(({ value, label, Icon }) => {
                 const active = paymentMethod === value;
                 return (

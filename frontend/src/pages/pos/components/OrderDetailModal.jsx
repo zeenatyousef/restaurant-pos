@@ -6,6 +6,7 @@ import {
   CreditCard,
   Printer,
   Repeat,
+  Smartphone,
   StickyNote,
   X,
 } from 'lucide-react';
@@ -453,6 +454,7 @@ export default function OrderDetailModal({
                       {[
                         { value: 'cash', label: 'Cash', Icon: Banknote },
                         { value: 'card', label: 'Card', Icon: CreditCard },
+                        { value: 'online', label: 'Online', Icon: Smartphone },
                       ].map(({ value, label, Icon }) => (
                         <button
                           key={value}

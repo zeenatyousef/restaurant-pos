@@ -241,6 +241,86 @@ test.describe('Cashier POS flow (mock mode)', () => {
     await expect(page.getByLabel(/Discount/i)).toHaveCount(0);
     await expect(page.getByText(/Admin PIN/i)).toHaveCount(0);
   });
+
+  test('Admin panel button is visible only for admin and navigates to /admin without reload', async ({
+    page,
+  }) => {
+    await signIn(page, CASHIER);
+    await expect(page).toHaveURL(/\/pos$/);
+    await expect(page.getByRole('link', { name: 'Admin panel' })).toHaveCount(0);
+
+    await page.getByRole('button', { name: /Logout/i }).click();
+    await signIn(page, ADMIN);
+    await expect(page).toHaveURL(/\/admin$/);
+
+    await page.getByRole('link', { name: /Cashier POS/i }).click();
+    await expect(page).toHaveURL(/\/pos$/);
+
+    await page.evaluate(() => {
+      window.__spaMarker = true;
+    });
+    const adminLink = page.getByRole('link', { name: 'Admin panel' });
+    await expect(adminLink).toBeVisible();
+    await adminLink.click();
+    await expect(page).toHaveURL(/\/admin$/);
+    expect(await page.evaluate(() => window.__spaMarker)).toBe(true);
+  });
+
+  test('online payment option hides Amount Received and places an online order cleanly', async ({
+    page,
+  }) => {
+    await signIn(page, CASHIER);
+    await expect(page).toHaveURL(/\/pos$/);
+
+    await addTikkaPizzaSmallToCart(page);
+    const cart = getCart(page);
+    await cart.getByLabel(/Table Number/i).fill('21');
+
+    // Amount Received shows for Cash and hides for Online
+    await expect(cart.getByLabel(/Amount Received/i)).toBeVisible();
+    await cart.getByRole('button', { name: 'Online' }).click();
+    await expect(cart.getByLabel(/Amount Received/i)).toHaveCount(0);
+
+    await cart.getByRole('button', { name: /Place Order/i }).click();
+    const reviewDialog = page.getByRole('dialog');
+    await expect(reviewDialog).toContainText(/online/i);
+    await expect(reviewDialog).not.toContainText(/Cash Received:/i);
+    await reviewDialog.getByRole('button', { name: /Confirm & Place Order/i }).click();
+
+    const successDialog = page.getByRole('dialog');
+    await expect(successDialog).toContainText(/Order #.* placed/i);
+    await successDialog.getByRole('button', { name: /^OK$/i }).click();
+
+    await page.getByRole('button', { name: /Today's Orders/i }).click();
+    const row = page.locator('[role="button"]').filter({ hasText: 'Table 21' }).first();
+    await expect(row).toContainText(/online · Paid/i);
+    await row.click();
+
+    const detailDialog = page.getByRole('dialog');
+    await expect(detailDialog).toContainText('Paid (ONLINE)');
+    await expect(detailDialog.getByRole('button', { name: 'Online' })).toBeVisible();
+  });
+
+  test('POS header and payment buttons fit cleanly at 1280px and 375px', async ({ page }) => {
+    await signIn(page, ADMIN);
+    await page.goto('/pos');
+
+    for (const width of [1280, 375]) {
+      await page.setViewportSize({ width, height: 800 });
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth
+      );
+      expect(overflow, `Horizontal overflow at ${width}px`).toBe(false);
+    }
+
+    // Check payment buttons fit inside mobile cart sheet at 375px
+    await addTikkaPizzaSmallToCart(page);
+    await page.getByRole('button', { name: /View Cart/i }).click();
+    const onlineBtn = page.getByRole('button', { name: 'Online' }).last();
+    await expect(onlineBtn).toBeVisible();
+    const box = await onlineBtn.boundingBox();
+    expect(box.x + box.width).toBeLessThanOrEqual(375);
+  });
 });
 
 test.describe('Admin flow (mock mode)', () => {
