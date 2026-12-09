@@ -298,7 +298,7 @@ test.describe('Cashier POS flow (mock mode)', () => {
 
     const detailDialog = page.getByRole('dialog');
     await expect(detailDialog).toContainText('Paid (ONLINE)');
-    await expect(detailDialog.getByRole('button', { name: 'Online' })).toBeVisible();
+    await expect(detailDialog.getByRole('button', { name: 'Online' })).toHaveCount(0);
   });
 
   test('selecting Delivery defaults payment to Online, and choosing Cash afterwards sticks', async ({

@@ -53,7 +53,7 @@ describe('PosPage Admin panel button & OrderDetailModal Online support', () => {
   });
 
   it('OrderDetailModal renders Online payment status and Online payment option', async () => {
-    mocks.authUser = { id: 2, name: 'Rabia', username: 'rabia', role: 'cashier' };
+    mocks.authUser = { id: 1, name: 'Admin User', username: 'admin', role: 'admin' };
     mocks.getOrder.mockResolvedValue({
       id: 115,
       order_no: 9,

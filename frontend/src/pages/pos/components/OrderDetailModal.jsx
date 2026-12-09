@@ -147,7 +147,13 @@ export default function OrderDetailModal({
       setSelectedPaymentMethod(updated.payment_method || method);
       onOrderUpdated(updated);
     } catch (err) {
-      setError(err.message || 'Failed to update payment');
+      if (err?.status === 403) {
+        setError(err.message || 'Not allowed: only an admin can change payment on a paid order.');
+      } else if (err?.status === 400) {
+        setError(err.message || 'Invalid payment update.');
+      } else {
+        setError(err.message || 'Failed to update payment');
+      }
     } finally {
       setActionLoading(false);
     }
@@ -450,40 +456,53 @@ export default function OrderDetailModal({
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {[
-                        { value: 'cash', label: 'Cash', Icon: Banknote },
-                        { value: 'card', label: 'Card', Icon: CreditCard },
-                        { value: 'online', label: 'Online', Icon: Smartphone },
-                      ].map(({ value, label, Icon }) => (
-                        <button
-                          key={value}
-                          type="button"
-                          disabled={actionLoading}
-                          onClick={() => setSelectedPaymentMethod(value)}
-                          className={`h-11 px-4 rounded-xl text-sm font-bold flex items-center gap-1.5 transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C] cursor-pointer ${
-                            selectedPaymentMethod === value
-                              ? 'bg-[#0F172A] dark:bg-[#EA580C] text-white'
-                              : 'bg-[var(--pos-surface)] border border-[var(--pos-border)] text-[var(--pos-text)]'
-                          }`}
-                        >
-                          <Icon className="w-4 h-4" />
-                          <span>{label}</span>
-                        </button>
-                      ))}
+                    {order.payment_status !== 'refunded' && (isAdmin || !isPaid) && (
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {[
+                          { value: 'cash', label: 'Cash', Icon: Banknote },
+                          { value: 'card', label: 'Card', Icon: CreditCard },
+                          { value: 'online', label: 'Online', Icon: Smartphone },
+                        ].map(({ value, label, Icon }) => (
+                          <button
+                            key={value}
+                            type="button"
+                            disabled={actionLoading}
+                            onClick={() => setSelectedPaymentMethod(value)}
+                            className={`h-11 px-4 rounded-xl text-sm font-bold flex items-center gap-1.5 transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C] cursor-pointer ${
+                              selectedPaymentMethod === value
+                                ? 'bg-[#0F172A] dark:bg-[#EA580C] text-white'
+                                : 'bg-[var(--pos-surface)] border border-[var(--pos-border)] text-[var(--pos-text)]'
+                            }`}
+                          >
+                            <Icon className="w-4 h-4" />
+                            <span>{label}</span>
+                          </button>
+                        ))}
 
-                      <button
-                        type="button"
-                        disabled={
-                          actionLoading ||
-                          (isPaid && order.payment_method === selectedPaymentMethod)
-                        }
-                        onClick={() => handlePaymentSave(selectedPaymentMethod, 'paid')}
-                        className="ml-auto h-11 px-4 rounded-xl bg-[#EA580C] hover:bg-[#C2410C] disabled:opacity-45 disabled:cursor-not-allowed text-white text-sm font-bold cursor-pointer transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
-                      >
-                        {isPaid ? 'Update Payment' : 'Mark Paid'}
-                      </button>
-                    </div>
+                        {isAdmin && isPaid && (
+                          <button
+                            type="button"
+                            disabled={actionLoading}
+                            onClick={() => handlePaymentSave(selectedPaymentMethod, 'unpaid')}
+                            className="h-11 px-4 rounded-xl border border-[var(--pos-border)] bg-[var(--pos-surface)] hover:border-[#EA580C] disabled:opacity-45 disabled:cursor-not-allowed text-[var(--pos-text)] text-sm font-bold cursor-pointer transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
+                          >
+                            Mark Unpaid
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={
+                            actionLoading ||
+                            (isPaid && order.payment_method === selectedPaymentMethod)
+                          }
+                          onClick={() => handlePaymentSave(selectedPaymentMethod, 'paid')}
+                          className="ml-auto h-11 px-4 rounded-xl bg-[#EA580C] hover:bg-[#C2410C] disabled:opacity-45 disabled:cursor-not-allowed text-white text-sm font-bold cursor-pointer transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
+                        >
+                          {isPaid ? 'Update Payment' : 'Mark Paid'}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
 
