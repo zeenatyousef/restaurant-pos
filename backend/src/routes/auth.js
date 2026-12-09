@@ -5,6 +5,7 @@ import { config } from '../config.js';
 import { query, withTransaction } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { verifyAdminPin } from '../utils/adminPin.js';
+import { defaultLoginRateLimiter } from '../utils/loginRateLimiter.js';
 import {
   handleRouteError,
   HttpError,
@@ -19,6 +20,7 @@ export function createAuthRouter({
   requireAuthMw = requireAuth,
   verifyAdminPinFn = verifyAdminPin,
   writeAuditLogFn = writeAuditLog,
+  rateLimiter = defaultLoginRateLimiter,
 } = {}) {
   const router = Router();
 
@@ -37,20 +39,32 @@ router.post('/auth/login', async (req, res) => {
       return res.status(400).json({ error: 'Username and password are required' });
     }
 
+    const clientIp = req.ip || req.socket?.remoteAddress || 'unknown';
+    const cleanUsername = username.trim();
+    const limitStatus = rateLimiter.check(clientIp, cleanUsername, cfg);
+    if (limitStatus.blocked) {
+      res.setHeader('Retry-After', String(limitStatus.retryAfterSec));
+      return res.status(429).json({
+        error: 'Too many failed login attempts. Please try again in 5 minutes.',
+      });
+    }
+
     const { rows } = await queryFn(
       `SELECT id, name, username, password_hash, role, is_active, token_version
        FROM users
        WHERE lower(username) = lower($1)`,
-      [username.trim()]
+      [cleanUsername]
     );
 
     const user = rows[0];
     if (!user) {
+      rateLimiter.recordFailure(clientIp, cleanUsername, cfg);
       return res.status(401).json({ error: 'Wrong username or password' });
     }
 
     const valid = await bcrypt.compare(password, user.password_hash);
     if (!valid) {
+      rateLimiter.recordFailure(clientIp, cleanUsername, cfg);
       return res.status(401).json({ error: 'Wrong username or password' });
     }
 
@@ -58,6 +72,7 @@ router.post('/auth/login', async (req, res) => {
       return res.status(403).json({ error: 'Account disabled' });
     }
 
+    rateLimiter.reset(clientIp, cleanUsername);
     const token = signAuthToken(user);
 
     return res.json({
