@@ -11,7 +11,7 @@ Designed to run locally on a single Windows PC using free, open-source software 
 | --- | --- | --- |
 | `backend/` | Express API, PostgreSQL queries, print worker, daily `pg_dump` backup scheduler ([backend/README.md](backend/README.md)) | Mehak |
 | `frontend/` | React + Vite + Tailwind app (`/pos` cashier & `/admin` panel) ([frontend/README.md](frontend/README.md)) | Rabia (`/pos`), Zeenat (`/admin`) |
-| `docs/` | Database schema, seed data, SQL migrations `001`–`012`, Windows deployment & restore guides | Mehak |
+| `docs/` | Database schema, seed data, SQL migrations `001`–`013`, Windows deployment & restore guides | Mehak |
 
 ---
 
@@ -33,7 +33,7 @@ Designed to run locally on a single Windows PC using free, open-source software 
    psql -U postgres -d restaurant_pos -f docs/schema.sql
    psql -U postgres -d restaurant_pos -f docs/seed_menu.sql
    ```
-2. Configure environment, apply migrations (`001`–`012`), and start the API (see [backend/README.md](backend/README.md)):
+2. Configure environment, install dependencies, apply migrations (`001`–`013`), and start the API (see [backend/README.md](backend/README.md)):
    ```powershell
    cd backend
    cp .env.example .env   # fill in DATABASE_URL and JWT_SECRET (32+ chars in production)
@@ -46,7 +46,7 @@ Designed to run locally on a single Windows PC using free, open-source software 
 ### 2. Frontend (`http://localhost:5173`)
 ```powershell
 cd frontend
-cp .env.example .env     # set VITE_USE_MOCK=false to use the live backend (mock is ON unless 'false')
+cp .env.example .env     # VITE_USE_MOCK must be exactly 'true' to use mock data; empty/unset uses the real backend
 npm install
 npm run dev
 ```

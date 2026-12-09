@@ -18,10 +18,10 @@ function parseCutMode(raw, fallback = 'partial') {
     return fallback;
   }
   const normalized = String(raw).trim().toLowerCase();
-  if (normalized === 'partial' || normalized === 'full') {
+  if (normalized === 'partial' || normalized === 'full' || normalized === 'none') {
     return normalized;
   }
-  console.warn(`[config] Invalid CUT_MODE="${raw}" (expected "partial" or "full"); using default "${fallback}"`);
+  console.warn(`[config] Invalid CUT_MODE="${raw}" (expected "partial", "full", or "none"); using default "${fallback}"`);
   return fallback;
 }
 

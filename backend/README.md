@@ -38,19 +38,21 @@ For installing on the restaurant PC, follow `docs/DEPLOYMENT.md`. For restoring 
 6. Open http://localhost:4000/api/health. It should say `"db":"connected"`.
 
 ## Settings in `.env`
-| Key | Meaning |
-| --- | --- |
-| `PORT` | API port (default 4000) |
-| `NODE_ENV` | `development` or `production` (production refuses to start with the example `JWT_SECRET`) |
-| `DATABASE_URL` | `postgres://USER:PASSWORD@HOST:PORT/DBNAME` |
-| `JWT_SECRET` | Secret used to sign logins |
-| `PRINT_MODE` | `file` (slips saved in `print-output/`, no printer needed), `windows` or `network` |
-| `CASHIER_PRINT_MODE`, `KITCHEN_PRINT_MODE` | Optional: a different mode per printer |
-| `CASHIER_PRINTER` | Exact Windows printer name, used in `windows` mode |
-| `KITCHEN_PRINTER_IP`, `KITCHEN_PRINTER_PORT` | Network printer address (port is usually 9100), used in `network` mode |
-| `OPEN_DRAWER` | `true` opens the cash drawer with the cashier slip |
-| `PG_BIN` | Folder with `pg_dump.exe`, used for backups |
-| `BACKUP_DIR`, `BACKUP_HOUR` | Where daily backups go and at what hour (last 30 are kept) |
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `PORT` | `4000` | API HTTP port |
+| `NODE_ENV` | `development` | `development` or `production` (production refuses weak/default `JWT_SECRET`) |
+| `DATABASE_URL` | *(required)* | `postgres://USER:PASSWORD@HOST:PORT/DBNAME` |
+| `JWT_SECRET` | `dev-secret-change-me` | Secret used to sign JWTs (`>= 32` chars and non-default in production) |
+| `ALLOW_SIGNUP` | `false` | Set `'true'` to allow public `POST /api/auth/signup`; keep `false` in production |
+| `PRINT_MODE` | `file` | `file` (slips saved in `print-output/`, no printer needed), `windows` or `network` |
+| `CASHIER_PRINT_MODE`, `KITCHEN_PRINT_MODE` | `""` | Optional per-printer override (`file`, `windows`, or `network`) |
+| `CASHIER_PRINTER` | `""` | Exact Windows printer name, used in `windows` mode (and Admin Settings fallback) |
+| `KITCHEN_PRINTER_IP`, `KITCHEN_PRINTER_PORT` | `""`, `9100` | Network printer IP and TCP port (`network` mode) |
+| `OPEN_DRAWER` | `false` | `'true'` kicks the cash drawer on cashier slips; `'false'` skips drawer kick |
+| `PG_BIN` | `C:\Program Files\PostgreSQL\18\bin` | Folder containing `pg_dump.exe` / `psql.exe` for backups |
+| `BACKUP_DIR` | `%APPDATA%\restaurant-pos-backups` | Daily backup output folder (last 30 dumps kept) |
+| `BACKUP_HOUR` | `3` | Hour of day (`0`–`23`) when automatic daily backup runs |
 
 The printer name and kitchen printer IP can also be set in the Admin Panel (Settings). Values saved there are used before `.env`.
 
@@ -62,6 +64,7 @@ The printer name and kitchen printer IP can also be set in the Admin Panel (Sett
 | `DRAWER_PULSE_ON` | `25` | Drawer kick ON pulse time (`0`–`255`) |
 | `DRAWER_PULSE_OFF` | `250` | Drawer kick OFF pulse time (`0`–`255`) |
 | `CUT_MODE` | `partial` | Paper cut mode (`partial`, `full`, or `none`) |
+| `PRINTER_STATUS_CHECK` | `false` | Set `'true'` to check Windows printer spooler offline state before sending RAW bytes |
 
 ## How it works
 - `src/routes/`: all API endpoints (auth, menu, orders, printing, purchases, reports, settings, users, admin).
@@ -89,8 +92,13 @@ The printer name and kitchen printer IP can also be set in the Admin Panel (Sett
 | --- | --- |
 | `npm run dev` | Start with auto-reload (development) |
 | `npm start` | Start normally |
+| `npm test` | Run Node integration/unit tests (`backend/tests/*.test.js`) |
+| `npm run test:printing` | Run `bun:test` suites (`src/config.test.js`, `src/printing/**/*.test.js`) |
+| `npm run migrate` | Apply pending SQL migrations (`--status` to inspect) |
 | `scripts\start-prod.bat` | Start in production mode on the restaurant PC |
 | `npm run create-user -- "Name" username password role` | Create a user (`admin` or `cashier`) |
+
+Both `npm test` and `npm run test:printing` must pass before merging. `bun` is optional on Windows (only needed to run the `bun:test` files directly): install via `powershell -c "irm bun.sh/install.ps1 | iex"` (or `npm install -g bun`).
 
 ## Create the first admin
 Run this once on the restaurant PC after setup:

@@ -39,6 +39,10 @@ describe('buildConfig printing options', () => {
       expect(cfg.cutMode).toBe('full');
       expect(cfg.printerStatusCheck).toBe(true);
       expect(warnSpy).not.toHaveBeenCalled();
+
+      const noneCfg = buildConfig({ CUT_MODE: ' none ' });
+      expect(noneCfg.cutMode).toBe('none');
+      expect(warnSpy).not.toHaveBeenCalled();
     } finally {
       warnSpy.mockRestore();
     }

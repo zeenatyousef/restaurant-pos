@@ -58,13 +58,20 @@ This guide explains how to set up the Khan Dera Restaurant POS system on the res
    NODE_ENV=production
    DATABASE_URL=postgres://postgres:YOUR_PASSWORD@127.0.0.1:5432/restaurant_pos
    JWT_SECRET=PUT_A_LONG_RANDOM_32_PLUS_CHARACTER_SECRET_HERE
+   ALLOW_SIGNUP=false
    PRINT_MODE=file
    CASHIER_PRINT_MODE=windows
    KITCHEN_PRINT_MODE=network
    CASHIER_PRINTER=EPSON TM-T88V Receipt
+   KITCHEN_PRINTER=
    KITCHEN_PRINTER_IP=192.168.1.50
    KITCHEN_PRINTER_PORT=9100
    OPEN_DRAWER=true
+   DRAWER_PIN=0
+   DRAWER_PULSE_ON=25
+   DRAWER_PULSE_OFF=250
+   CUT_MODE=partial
+   PRINTER_STATUS_CHECK=false
    PG_BIN=C:\Program Files\PostgreSQL\18\bin
    BACKUP_DIR=D:\restaurant-pos-backups
    BACKUP_HOUR=3
@@ -72,6 +79,7 @@ This guide explains how to set up the Khan Dera Restaurant POS system on the res
 
    > **Important:** In production (`NODE_ENV=production`), `JWT_SECRET` **must** be at least 32 characters long and not the default value, or the server will refuse to start. You can generate one with:
    > `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
+   > Keep `ALLOW_SIGNUP=false` in production. See [backend/README.md](../backend/README.md) for defaults (for example, omitting `BACKUP_DIR` defaults to `%APPDATA%\restaurant-pos-backups`).
 
 3. Install backend dependencies and run database migrations:
    ```powershell
@@ -81,7 +89,7 @@ This guide explains how to set up the Khan Dera Restaurant POS system on the res
    npm run migrate               # apply pending migrations (001-013)
    ```
 
-4. Build the frontend so the backend serves `/pos` and `/admin` directly on port `4000`:
+4. Build the frontend so the backend serves `/pos` and `/admin` directly on port `4000` (`VITE_USE_MOCK` must be `'true'` to enable mock data; leaving it empty/unset or `'false'` builds for the real backend):
    ```powershell
    cd C:\restaurant-pos\frontend
    npm install
