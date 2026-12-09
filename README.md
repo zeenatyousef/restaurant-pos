@@ -11,7 +11,7 @@ Designed to run locally on a single Windows PC using free, open-source software 
 | --- | --- | --- |
 | `backend/` | Express API, PostgreSQL queries, print worker, daily `pg_dump` backup scheduler ([backend/README.md](backend/README.md)) | Mehak |
 | `frontend/` | React + Vite + Tailwind app (`/pos` cashier & `/admin` panel) ([frontend/README.md](frontend/README.md)) | Rabia (`/pos`), Zeenat (`/admin`) |
-| `docs/` | Schema (`schema.sql`), starter menu (`seed_menu.sql`), migrations `001`–`013`, [DEPLOYMENT](docs/DEPLOYMENT.md), [RESTORE](docs/RESTORE.md), [GO_LIVE_CHECKLIST](docs/GO_LIVE_CHECKLIST.md), [BUSINESS_RULES](docs/BUSINESS_RULES.md), [QA_SUMMARY](docs/QA_SUMMARY.md) | Mehak |
+| `docs/` | Schema (`schema.sql`), starter menu (`seed_menu.sql`), migrations `001`–`014`, [DEPLOYMENT](docs/DEPLOYMENT.md), [RESTORE](docs/RESTORE.md), [GO_LIVE_CHECKLIST](docs/GO_LIVE_CHECKLIST.md), [BUSINESS_RULES](docs/BUSINESS_RULES.md), [ROLES_AND_ACCOUNTS](docs/ROLES_AND_ACCOUNTS.md), [TROUBLESHOOTING](docs/TROUBLESHOOTING.md), [QA_SUMMARY](docs/QA_SUMMARY.md) | Mehak |
 
 ---
 
@@ -19,9 +19,11 @@ Designed to run locally on a single Windows PC using free, open-source software 
 
 - **Windows PC Production Setup:** [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
 - **Go-Live Checklist:** [docs/GO_LIVE_CHECKLIST.md](docs/GO_LIVE_CHECKLIST.md)
-- **Database Restore Guide:** [docs/RESTORE.md](docs/RESTORE.md)
 - **Business Rules & Invariants:** [docs/BUSINESS_RULES.md](docs/BUSINESS_RULES.md)
-- **QA Test Summary (Rounds 1–5):** [docs/QA_SUMMARY.md](docs/QA_SUMMARY.md)
+- **Roles & Accounts Guide:** [docs/ROLES_AND_ACCOUNTS.md](docs/ROLES_AND_ACCOUNTS.md)
+- **Database Restore Guide:** [docs/RESTORE.md](docs/RESTORE.md)
+- **Troubleshooting Guide:** [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
+- **QA Test Summary (Rounds 1–5 & Pre-Go-Live):** [docs/QA_SUMMARY.md](docs/QA_SUMMARY.md)
 - **Docs Index:** [docs/README.md](docs/README.md)
 - **Backend Setup & Env Reference:** [backend/README.md](backend/README.md)
 - **Frontend Setup & Mock Mode:** [frontend/README.md](frontend/README.md)
@@ -48,7 +50,7 @@ Follow this exact setup order (`createdb` -> `schema.sql` -> `seed_menu.sql` -> 
    psql -U postgres -d restaurant_pos -f docs/schema.sql
    psql -U postgres -d restaurant_pos -f docs/seed_menu.sql
    ```
-2. Configure environment, install dependencies, apply migrations (`001`–`013`), and start the API (see [backend/README.md](backend/README.md)):
+2. Configure environment, install dependencies, apply migrations (`001`–`014`), and start the API (see [backend/README.md](backend/README.md)):
    ```powershell
    cd backend
    Copy-Item .env.example .env   # bash: cp .env.example .env
@@ -62,7 +64,6 @@ Follow this exact setup order (`createdb` -> `schema.sql` -> `seed_menu.sql` -> 
 
 ### 2. Frontend (`http://localhost:5173`)
 > **Mock mode note:** `VITE_USE_MOCK` must be **exactly `'true'`** to use local mock JSON data (`src/api/index.js`). Leaving `VITE_USE_MOCK` empty/unset (or setting `'false'`) connects to the real backend at `/api`.
-> *(Note: `frontend/README.md` still mentions the legacy `VITE_USE_MOCK !== 'false'` wording; `src/api/index.js` checks `VITE_USE_MOCK === 'true'`.)*
 
 ```powershell
 cd frontend
@@ -79,7 +80,7 @@ Open `http://localhost:5173/pos` (cashier) or `http://localhost:5173/admin` (adm
 ### Backend (`backend/`)
 ```powershell
 cd backend
-npm test                # Node integration/unit tests (backend/tests/*.test.js, 13 tests)
+npm test                # Node integration/unit tests (backend/tests/*.test.js, 20 tests)
 npm run test:printing   # Printing & config tests via Bun (src/config.test.js, src/printing/**/*.test.js)
 ```
 (`bun` is optional on Windows; see [backend/README.md](backend/README.md) for install steps.)

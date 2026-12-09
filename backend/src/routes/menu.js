@@ -11,7 +11,13 @@ import {
   writeAuditLog,
 } from '../utils/helpers.js';
 
-const router = Router();
+export function createMenuRouter({
+  withTransactionFn = withTransaction,
+  requireAuthMw = requireAuth,
+  requireRoleMw = requireRole,
+  writeAuditLogFn = writeAuditLog,
+} = {}) {
+  const router = Router();
 
 function formatVariant(row) {
   return {
@@ -692,8 +698,8 @@ router.delete('/menu-items/:id', requireAuth, requireRole('admin'), async (req, 
 
 router.patch(
   '/menu-items/:id/availability',
-  requireAuth,
-  requireRole('admin', 'cashier'),
+  requireAuthMw,
+  requireRoleMw('admin'),
   async (req, res) => {
     try {
       const id = parsePositiveInt(req.params.id, 'menu item id');
@@ -702,7 +708,7 @@ router.patch(
         throw new HttpError(400, 'is_available must be a boolean');
       }
 
-      const updated = await withTransaction(async (client) => {
+      const updated = await withTransactionFn(async (client) => {
         const { rows: existingRows } = await client.query(
           'SELECT id, name_en, is_available FROM menu_items WHERE id = $1 AND is_archived = FALSE',
           [id]
@@ -717,7 +723,7 @@ router.patch(
           id,
         ]);
 
-        await writeAuditLog(client, {
+        await writeAuditLogFn(client, {
           userId: req.user.id,
           action: 'menu_item.availability',
           entity: 'menu_items',
@@ -1037,4 +1043,7 @@ router.put('/deals/:id', requireAuth, requireRole('admin'), async (req, res) => 
   }
 });
 
-export default router;
+  return router;
+}
+
+export default createMenuRouter();

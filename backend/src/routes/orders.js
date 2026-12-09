@@ -15,15 +15,36 @@ import {
   writeAuditLog,
 } from '../utils/helpers.js';
 
-const router = Router();
+// route factory above defines router
 
 const VALID_ORDER_TYPES = ['dine_in', 'takeaway', 'delivery'];
 const VALID_ORDER_STATUSES = ['placed', 'completed', 'cancelled'];
 const VALID_PAYMENT_METHODS = ['cash', 'card', 'online'];
 const VALID_PAYMENT_STATUSES = ['paid', 'unpaid', 'refunded'];
+const PATCH_PAYMENT_STATUSES = ['paid', 'unpaid'];
 
 function normalizeStatusInput(status) {
   return status === 'pending' ? 'placed' : status;
+}
+
+const MAX_ORDER_QTY = 1000;
+const MAX_AMOUNT_RECEIVED = 10000000;
+const MAX_NOTES_LENGTH = 500;
+const MAX_CUSTOMER_NAME_LENGTH = 120;
+const MAX_DELIVERY_ADDRESS_LENGTH = 300;
+const MAX_TABLE_NO_LENGTH = 20;
+
+function normalizeBoundedText(value, fieldLabel, maxLength) {
+  if (value === undefined || value === null) return { value: null };
+  if (typeof value !== 'string') {
+    return { error: `${fieldLabel} must be a string` };
+  }
+  const trimmed = value.trim();
+  if (!trimmed) return { value: null };
+  if (trimmed.length > maxLength) {
+    return { error: `${fieldLabel} cannot exceed ${maxLength} characters` };
+  }
+  return { value: trimmed };
 }
 
 function validateOrderRequest(body) {
@@ -48,11 +69,23 @@ function validateOrderRequest(body) {
     return { error: 'order_type must be one of: dine_in, takeaway, delivery' };
   }
 
+  const tableNoRes = normalizeBoundedText(table_no, 'table_no', MAX_TABLE_NO_LENGTH);
+  if (tableNoRes.error) return { error: tableNoRes.error };
+
+  const customerNameRes = normalizeBoundedText(customer_name, 'customer_name', MAX_CUSTOMER_NAME_LENGTH);
+  if (customerNameRes.error) return { error: customerNameRes.error };
+
+  const deliveryAddressRes = normalizeBoundedText(delivery_address, 'delivery_address', MAX_DELIVERY_ADDRESS_LENGTH);
+  if (deliveryAddressRes.error) return { error: deliveryAddressRes.error };
+
+  const orderNotesRes = normalizeBoundedText(notes, 'notes', MAX_NOTES_LENGTH);
+  if (orderNotesRes.error) return { error: orderNotesRes.error };
+
   if (order_type === 'delivery') {
     if (typeof customer_phone !== 'string' || !customer_phone.trim()) {
       return { error: 'Delivery orders require customer_phone' };
     }
-    if (typeof delivery_address !== 'string' || !delivery_address.trim()) {
+    if (!deliveryAddressRes.value) {
       return { error: 'Delivery orders require delivery_address' };
     }
   }
@@ -104,27 +137,31 @@ function validateOrderRequest(body) {
     if (hasDeal && (!Number.isInteger(item.deal_id) || item.deal_id <= 0)) {
       return { error: `items[${i}].deal_id must be a positive integer` };
     }
-    if (!Number.isInteger(item.qty) || item.qty <= 0) {
-      return { error: `items[${i}].qty must be a positive integer` };
+    if (!Number.isInteger(item.qty) || item.qty < 1 || item.qty > MAX_ORDER_QTY) {
+      return { error: `items[${i}].qty must be an integer between 1 and ${MAX_ORDER_QTY}` };
+    }
+    const itemNotesRes = normalizeBoundedText(item.notes, `items[${i}].notes`, MAX_NOTES_LENGTH);
+    if (itemNotesRes.error) {
+      return { error: itemNotesRes.error };
     }
 
     normalizedItems.push({
       variant_id: hasVariant ? item.variant_id : null,
       deal_id: hasDeal ? item.deal_id : null,
       qty: item.qty,
-      notes: typeof item.notes === 'string' && item.notes.trim() ? item.notes.trim() : null,
+      notes: itemNotesRes.value,
     });
   }
 
   return {
     data: {
       order_type,
-      table_no: typeof table_no === 'string' && table_no.trim() ? table_no.trim() : null,
-      customer_name: typeof customer_name === 'string' && customer_name.trim() ? customer_name.trim() : null,
+      table_no: tableNoRes.value,
+      customer_name: customerNameRes.value,
       customer_phone: typeof customer_phone === 'string' && customer_phone.trim() ? customer_phone.trim() : null,
-      delivery_address: typeof delivery_address === 'string' && delivery_address.trim() ? delivery_address.trim() : null,
+      delivery_address: deliveryAddressRes.value,
       discount: roundMoney(rawDiscount),
-      notes: typeof notes === 'string' && notes.trim() ? notes.trim() : null,
+      notes: orderNotesRes.value,
       payment_method: normalizedPaymentMethod,
       amount_received: parsedAmountReceived,
       items: normalizedItems,
@@ -133,7 +170,7 @@ function validateOrderRequest(body) {
 }
 
 // amount_received: cash handed over by the customer (for "Cash Received" / "Change" on the receipt).
-// Returns null when not given; throws 400 when it is not a non-negative number.
+// Returns null when not given; throws 400 when it is not a valid non-negative number up to MAX_AMOUNT_RECEIVED.
 function parseAmountReceived(value) {
   if (value === undefined || value === null || value === '') return null;
   if (typeof value === 'boolean') {
@@ -142,6 +179,9 @@ function parseAmountReceived(value) {
   const num = Number(value);
   if (!Number.isFinite(num) || num < 0) {
     throw new HttpError(400, 'amount_received must be a non-negative number');
+  }
+  if (num > MAX_AMOUNT_RECEIVED) {
+    throw new HttpError(400, `amount_received cannot exceed ${MAX_AMOUNT_RECEIVED}`);
   }
   return roundMoney(num);
 }
@@ -157,14 +197,28 @@ function resolveAmountReceived(amountReceived, paymentMethod, paymentStatus, tot
   return amountReceived;
 }
 
-router.post('/orders', requireAuth, requireRole('admin', 'cashier'), async (req, res) => {
+export function createOrdersRouter({
+  queryFn = query,
+  withTransactionFn = withTransaction,
+  getOrCreateOpenShiftFn = getOrCreateOpenShift,
+  requireAuthMw = requireAuth,
+  requireRoleMw = requireRole,
+  wakePrintWorkerFn = wakePrintWorker,
+  loadFullOrderFn = loadFullOrder,
+  loadFullOrdersFn = loadFullOrders,
+  getSettingsFn = getSettings,
+  writeAuditLogFn = writeAuditLog,
+} = {}) {
+  const router = Router();
+
+router.post('/orders', requireAuthMw, requireRoleMw('admin', 'cashier'), async (req, res) => {
   const { error, data } = validateOrderRequest(req.body);
   if (error) {
     return res.status(400).json({ error });
   }
 
   try {
-    const createdOrder = await withTransaction(async (client) => {
+    const createdOrder = await withTransactionFn(async (client) => {
       // Resolve every item from DB so prices and availability are never trusted from the client
       const resolvedItems = [];
 
@@ -238,7 +292,7 @@ router.post('/orders', requireAuth, requireRole('admin', 'cashier'), async (req,
         throw new HttpError(400, 'discount cannot exceed subtotal');
       }
 
-      const settings = await getSettings(client);
+      const settings = await getSettingsFn(client);
       const taxPercent = toNumber(settings.tax_percent) ?? 0;
       const serviceChargePercent = toNumber(settings.service_charge_percent) ?? 0;
       const deliveryChargeRate = toNumber(settings.delivery_charge) ?? 0;
@@ -262,7 +316,7 @@ router.post('/orders', requireAuth, requireRole('admin', 'cashier'), async (req,
       );
 
       // Stamp the order with the currently open shift (auto-open one if none exists)
-      const shiftId = await getOrCreateOpenShift(client, req.user.id);
+      const shiftId = await getOrCreateOpenShiftFn(client, req.user.id);
 
       const { rows: orderRows } = await client.query(
         `INSERT INTO orders (
@@ -329,10 +383,10 @@ router.post('/orders', requireAuth, requireRole('admin', 'cashier'), async (req,
         [orderId]
       );
 
-      return loadFullOrder(client, orderId);
+      return loadFullOrderFn(client, orderId);
     });
 
-    wakePrintWorker();
+    wakePrintWorkerFn();
     return res.status(201).json(createdOrder);
   } catch (err) {
     return handleRouteError(res, err, 'POST /orders');
@@ -348,7 +402,7 @@ function parseOptionalDateFilter(value, label) {
   return str;
 }
 
-router.get('/orders', requireAuth, requireRole('admin', 'cashier'), async (req, res) => {
+router.get('/orders', requireAuthMw, requireRoleMw('admin', 'cashier'), async (req, res) => {
   try {
     const {
       date,
@@ -390,7 +444,7 @@ router.get('/orders', requireAuth, requireRole('admin', 'cashier'), async (req, 
     let filterPaymentStatus = null;
     if (payment_status !== undefined && payment_status !== '') {
       if (!VALID_PAYMENT_STATUSES.includes(String(payment_status))) {
-        throw new HttpError(400, 'payment_status must be paid or unpaid');
+        throw new HttpError(400, 'payment_status must be one of: paid, unpaid, refunded');
       }
       filterPaymentStatus = String(payment_status);
     }
@@ -463,7 +517,7 @@ router.get('/orders', requireAuth, requireRole('admin', 'cashier'), async (req, 
     params.push(queryLimit);
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-    const { rows } = await query(
+    const { rows } = await queryFn(
       `SELECT id
        FROM orders
        ${whereClause}
@@ -472,17 +526,17 @@ router.get('/orders', requireAuth, requireRole('admin', 'cashier'), async (req, 
       params
     );
 
-    const orders = await loadFullOrders({ query }, rows.map((r) => r.id));
+    const orders = await loadFullOrdersFn({ query: queryFn }, rows.map((r) => r.id));
     return res.json(orders);
   } catch (err) {
     return handleRouteError(res, err, 'GET /orders');
   }
 });
 
-router.get('/orders/:id', requireAuth, requireRole('admin', 'cashier'), async (req, res) => {
+router.get('/orders/:id', requireAuthMw, requireRoleMw('admin', 'cashier'), async (req, res) => {
   try {
     const id = parsePositiveInt(req.params.id, 'order id');
-    const order = await loadFullOrder({ query }, id);
+    const order = await loadFullOrderFn({ query: queryFn }, id);
     if (!order) {
       throw new HttpError(404, 'Order not found');
     }
@@ -492,7 +546,7 @@ router.get('/orders/:id', requireAuth, requireRole('admin', 'cashier'), async (r
   }
 });
 
-router.patch('/orders/:id/status', requireAuth, requireRole('admin', 'cashier'), async (req, res) => {
+router.patch('/orders/:id/status', requireAuthMw, requireRoleMw('admin', 'cashier'), async (req, res) => {
   try {
     const id = parsePositiveInt(req.params.id, 'order id');
     const rawStatus = req.body?.status;
@@ -518,7 +572,7 @@ router.patch('/orders/:id/status', requireAuth, requireRole('admin', 'cashier'),
       cancelReason = trimmed || null;
     }
 
-    const result = await withTransaction(async (client) => {
+    const result = await withTransactionFn(async (client) => {
       const { rows } = await client.query(
         'SELECT id, status, payment_status FROM orders WHERE id = $1 FOR UPDATE',
         [id]
@@ -533,7 +587,7 @@ router.patch('/orders/:id/status', requireAuth, requireRole('admin', 'cashier'),
       }
 
       if (nextStatus === 'cancelled') {
-        const cancelledShiftId = await getOrCreateOpenShift(client, req.user.id);
+        const cancelledShiftId = await getOrCreateOpenShiftFn(client, req.user.id);
         await client.query(
           `UPDATE orders
            SET status = $1,
@@ -563,7 +617,7 @@ router.patch('/orders/:id/status', requireAuth, requireRole('admin', 'cashier'),
         );
       }
 
-      await writeAuditLog(client, {
+      await writeAuditLogFn(client, {
         userId: req.user.id,
         action: 'order.status',
         entity: 'orders',
@@ -574,7 +628,7 @@ router.patch('/orders/:id/status', requireAuth, requireRole('admin', 'cashier'),
             : { from: existing.status, to: nextStatus },
       });
 
-      const order = await loadFullOrder(client, id);
+      const order = await loadFullOrderFn(client, id);
       return {
         order,
         wasCancelled: nextStatus === 'cancelled',
@@ -583,7 +637,7 @@ router.patch('/orders/:id/status', requireAuth, requireRole('admin', 'cashier'),
     });
 
     if (result.wasCancelled) {
-      wakePrintWorker();
+      wakePrintWorkerFn();
       return res.json({ ...result.order, was_paid: result.wasPaid });
     }
 
@@ -593,7 +647,7 @@ router.patch('/orders/:id/status', requireAuth, requireRole('admin', 'cashier'),
   }
 });
 
-router.patch('/orders/:id/payment', requireAuth, requireRole('admin', 'cashier'), async (req, res) => {
+router.patch('/orders/:id/payment', requireAuthMw, requireRoleMw('admin', 'cashier'), async (req, res) => {
   try {
     const id = parsePositiveInt(req.params.id, 'order id');
     const { payment_method, payment_status, amount_received } = req.body || {};
@@ -611,11 +665,11 @@ router.patch('/orders/:id/payment', requireAuth, requireRole('admin', 'cashier')
       }
     }
 
-    if (payment_status !== undefined && !VALID_PAYMENT_STATUSES.includes(payment_status)) {
-      throw new HttpError(400, 'payment_status must be paid or unpaid');
+    if (payment_status !== undefined && !PATCH_PAYMENT_STATUSES.includes(payment_status)) {
+      throw new HttpError(400, 'payment_status must be one of: paid, unpaid');
     }
 
-    const updated = await withTransaction(async (client) => {
+    const updated = await withTransactionFn(async (client) => {
       const { rows } = await client.query(
         `SELECT id, status, payment_method, payment_status, total, amount_received
          FROM orders WHERE id = $1 FOR UPDATE`,
@@ -632,6 +686,15 @@ router.patch('/orders/:id/payment', requireAuth, requireRole('admin', 'cashier')
 
       const nextMethod = payment_method !== undefined ? nextMethodInput : existing.payment_method;
       const nextStatus = payment_status !== undefined ? payment_status : existing.payment_status;
+
+      if (req.user.role === 'cashier') {
+        if (existing.payment_status !== 'unpaid') {
+          throw new HttpError(403, 'Only admin can modify a paid order');
+        }
+        if (nextStatus !== 'paid') {
+          throw new HttpError(403, 'Cashier can only mark an unpaid order as paid');
+        }
+      }
 
       if (nextStatus === 'paid' && !nextMethod) {
         throw new HttpError(400, 'payment_method is required when payment_status is paid');
@@ -652,7 +715,7 @@ router.patch('/orders/:id/payment', requireAuth, requireRole('admin', 'cashier')
         [nextMethod, nextStatus, nextAmountReceived, id]
       );
 
-      await writeAuditLog(client, {
+      await writeAuditLogFn(client, {
         userId: req.user.id,
         action: 'order.payment',
         entity: 'orders',
@@ -671,7 +734,7 @@ router.patch('/orders/:id/payment', requireAuth, requireRole('admin', 'cashier')
         },
       });
 
-      return loadFullOrder(client, id);
+      return loadFullOrderFn(client, id);
     });
 
     return res.json(updated);
@@ -680,7 +743,7 @@ router.patch('/orders/:id/payment', requireAuth, requireRole('admin', 'cashier')
   }
 });
 
-router.post('/orders/:id/reprint', requireAuth, requireRole('admin', 'cashier'), async (req, res) => {
+router.post('/orders/:id/reprint', requireAuthMw, requireRoleMw('admin', 'cashier'), async (req, res) => {
   try {
     const orderId = parsePositiveInt(req.params.id, 'order id');
     const { printer } = req.body || {};
@@ -691,7 +754,7 @@ router.post('/orders/:id/reprint', requireAuth, requireRole('admin', 'cashier'),
 
     const printers = hasPrinter ? [printer] : ['cashier', 'kitchen'];
 
-    const result = await withTransaction(async (client) => {
+    const result = await withTransactionFn(async (client) => {
       const { rows: orderRows } = await client.query(
         'SELECT id, order_no FROM orders WHERE id = $1',
         [orderId]
@@ -708,7 +771,7 @@ router.post('/orders/:id/reprint', requireAuth, requireRole('admin', 'cashier'),
         [orderId, printers]
       );
 
-      await writeAuditLog(client, {
+      await writeAuditLogFn(client, {
         userId: req.user.id,
         action: 'order.reprint',
         entity: 'orders',
@@ -735,11 +798,14 @@ router.post('/orders/:id/reprint', requireAuth, requireRole('admin', 'cashier'),
       return { ok: true, order_id: orderId, jobs };
     });
 
-    wakePrintWorker();
+    wakePrintWorkerFn();
     return res.status(201).json(result);
   } catch (err) {
     return handleRouteError(res, err, 'POST /orders/:id/reprint');
   }
 });
 
-export default router;
+  return router;
+}
+
+export default createOrdersRouter();
