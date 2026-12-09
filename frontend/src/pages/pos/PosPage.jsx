@@ -25,6 +25,12 @@ import { api, getLocalDateString } from '../../api';
 import { ChangePasswordModal, ZReportCard } from '../../components';
 import CartPanel from './components/CartPanel.jsx';
 import { loadHeldOrders, saveHeldOrders } from './heldOrdersStorage.js';
+import {
+  clearActiveCart,
+  loadActiveCart,
+  reconcileActiveCartWithMenu,
+  saveActiveCart,
+} from './activeCartStorage.js';
 import MenuScreen, { MenuSkeleton } from './components/MenuScreen.jsx';
 import OrderConfirmModal from './components/OrderConfirmModal.jsx';
 import OrdersScreen from './components/OrdersScreen.jsx';
@@ -67,6 +73,7 @@ export default function PosPage({ user, onLogout }) {
 
   const [cart, setCart] = useState([]);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
+  const pendingSavedCartRef = useRef(loadActiveCart(user));
 
   // Held orders (restored from localStorage so a reload keeps them)
   const [restoredHoldState] = useState(() => loadHeldOrders(user));
@@ -255,9 +262,36 @@ export default function PosPage({ user, onLogout }) {
     setMenu(null);
     api
       .getMenu()
-      .then(setMenu)
-      .catch((err) => setError(err.message || 'Failed to load menu'));
-  }, []);
+      .then((loadedMenu) => {
+        setMenu(loadedMenu);
+        const saved = pendingSavedCartRef.current;
+        if (saved) {
+          pendingSavedCartRef.current = null;
+          const restored = reconcileActiveCartWithMenu(saved, loadedMenu);
+          if (restored.items.length > 0) {
+            setCart(restored.items);
+            setOrderType(restored.orderType);
+            setTableNo(restored.tableNo);
+            setCustomerName(restored.customerName);
+            setCustomerPhone(restored.customerPhone);
+            setDeliveryAddress(restored.deliveryAddress);
+            setPaymentMethod(restored.paymentMethod);
+          } else {
+            clearActiveCart(user);
+          }
+          if (restored.droppedCount > 0) {
+            showToast(
+              'info',
+              `${restored.droppedCount} unavailable item${restored.droppedCount === 1 ? '' : 's'} removed from restored cart.`
+            );
+          }
+        }
+      })
+      .catch((err) => {
+        pendingSavedCartRef.current = null;
+        setError(err.message || 'Failed to load menu');
+      });
+  }, [showToast, user]);
 
   useEffect(() => {
     loadMenu();
@@ -382,6 +416,7 @@ export default function PosPage({ user, onLogout }) {
   }, []);
 
   const resetOrderForm = useCallback(() => {
+    clearActiveCart(user);
     setCart([]);
     setTableNo('');
     setCustomerPhone('');
@@ -389,13 +424,14 @@ export default function PosPage({ user, onLogout }) {
     setDeliveryAddress('');
     setCashReceived('');
     setValidationError('');
-  }, []);
+  }, [user]);
 
   const handleClearCart = useCallback(() => {
+    clearActiveCart(user);
     setCart([]);
     setCashReceived('');
     setValidationError('');
-  }, []);
+  }, [user]);
 
   const handleOrderTypeChange = useCallback((nextType) => {
     if (nextType === 'delivery' && orderType !== 'delivery') {
@@ -508,6 +544,24 @@ export default function PosPage({ user, onLogout }) {
   const handleDiscardHeldOrder = useCallback((heldId) => {
     setHeldOrders((prev) => prev.filter((h) => h.id !== heldId));
   }, []);
+
+  useEffect(() => {
+    if (pendingSavedCartRef.current) return;
+    saveActiveCart(user, {
+      items: cart,
+      orderType,
+      tableNo,
+      customerName,
+      customerPhone,
+      deliveryAddress,
+      paymentMethod,
+    });
+  }, [cart, orderType, tableNo, customerName, customerPhone, deliveryAddress, paymentMethod, user]);
+
+  const handleLogoutClick = useCallback(() => {
+    clearActiveCart(user);
+    onLogout();
+  }, [user, onLogout]);
 
   // Repeat order: copy items from past order into current cart
   const handleRepeatOrder = useCallback(
@@ -1212,7 +1266,7 @@ export default function PosPage({ user, onLogout }) {
               </button>
               <button
                 type="button"
-                onClick={onLogout}
+                onClick={handleLogoutClick}
                 className="h-11 px-3 rounded-xl bg-slate-800 hover:bg-[#DC2626] text-xs sm:text-sm font-semibold text-slate-200 hover:text-white flex items-center gap-1.5 transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C] cursor-pointer"
               >
                 <LogOut className="w-4 h-4 shrink-0" />

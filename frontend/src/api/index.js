@@ -1290,7 +1290,9 @@ async function request(method, path, body) {
   }
 
   if (!res.ok) {
-    throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+    const err = new Error((await res.json().catch(() => ({}))).error || res.statusText);
+    err.status = res.status;
+    throw err;
   }
   return res.json();
 }
