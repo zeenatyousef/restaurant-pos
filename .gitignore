@@ -16,3 +16,4 @@ test-results/
 playwright-report/
 blob-report/
 *AGENT_PROMPT*.md
+deploy/setup-log.txt

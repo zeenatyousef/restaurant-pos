@@ -2,6 +2,8 @@
 
 This guide explains how to set up the Khan Dera Restaurant POS system on the restaurant's single Windows PC so the cashier screen, admin panel, printers, and daily backups run automatically.
 
+> **One-Click Automated Setup:** Once Node.js 22+, PostgreSQL 18/19, NSSM (`C:\tools\nssm.exe`), Chrome, and your Bixolon driver are installed, you can run **`deploy\setup.bat`** as Administrator to automate database creation, `.env` generation, migrations (`001`–`014`), frontend build, initial user creation, NSSM service setup, and the Chrome shortcut. See [SETUP_SCRIPT.md](SETUP_SCRIPT.md) (or continue below for the manual step-by-step commands).
+
 ---
 
 ## 1. Install Node.js & PostgreSQL and Create the Database
