@@ -12,15 +12,23 @@ import {
   writeAuditLog,
 } from '../utils/helpers.js';
 
-const router = Router();
+export function createAuthRouter({
+  cfg = config,
+  queryFn = query,
+  withTransactionFn = withTransaction,
+  requireAuthMw = requireAuth,
+  verifyAdminPinFn = verifyAdminPin,
+  writeAuditLogFn = writeAuditLog,
+} = {}) {
+  const router = Router();
 
-function signAuthToken(user) {
-  return jwt.sign(
-    { id: user.id, role: user.role, token_version: user.token_version },
-    config.jwtSecret,
-    { expiresIn: '12h' }
-  );
-}
+  function signAuthToken(user) {
+    return jwt.sign(
+      { id: user.id, role: user.role, token_version: user.token_version },
+      cfg.jwtSecret,
+      { expiresIn: '12h' }
+    );
+  }
 
 router.post('/auth/login', async (req, res) => {
   try {
@@ -29,7 +37,7 @@ router.post('/auth/login', async (req, res) => {
       return res.status(400).json({ error: 'Username and password are required' });
     }
 
-    const { rows } = await query(
+    const { rows } = await queryFn(
       `SELECT id, name, username, password_hash, role, is_active, token_version
        FROM users
        WHERE lower(username) = lower($1)`,
@@ -67,7 +75,7 @@ router.post('/auth/login', async (req, res) => {
   }
 });
 
-router.get('/auth/me', requireAuth, async (req, res) => {
+router.get('/auth/me', requireAuthMw, async (req, res) => {
   return res.json({
     id: req.user.id,
     name: req.user.name,
@@ -76,7 +84,7 @@ router.get('/auth/me', requireAuth, async (req, res) => {
   });
 });
 
-router.post('/auth/change-password', requireAuth, async (req, res) => {
+router.post('/auth/change-password', requireAuthMw, async (req, res) => {
   try {
     const { old_password, new_password } = req.body || {};
     if (typeof old_password !== 'string' || !old_password) {
@@ -86,7 +94,7 @@ router.post('/auth/change-password', requireAuth, async (req, res) => {
       throw new HttpError(400, 'new_password is required');
     }
 
-    const { rows } = await query(
+    const { rows } = await queryFn(
       'SELECT id, password_hash, role FROM users WHERE id = $1',
       [req.user.id]
     );
@@ -107,7 +115,7 @@ router.post('/auth/change-password', requireAuth, async (req, res) => {
 
     const passwordHash = await bcrypt.hash(new_password, 10);
 
-    const updated = await withTransaction(async (client) => {
+    const updated = await withTransactionFn(async (client) => {
       const { rows: updatedRows } = await client.query(
         `UPDATE users
          SET password_hash = $1,
@@ -117,7 +125,7 @@ router.post('/auth/change-password', requireAuth, async (req, res) => {
         [passwordHash, req.user.id]
       );
 
-      await writeAuditLog(client, {
+      await writeAuditLogFn(client, {
         userId: req.user.id,
         action: 'user.change_password',
         entity: 'users',
@@ -135,14 +143,14 @@ router.post('/auth/change-password', requireAuth, async (req, res) => {
   }
 });
 
-router.post('/auth/verify-pin', requireAuth, async (req, res) => {
+router.post('/auth/verify-pin', requireAuthMw, async (req, res) => {
   try {
     const { pin } = req.body || {};
     if (pin === undefined || pin === null || String(pin).trim() === '') {
       throw new HttpError(400, 'PIN is required');
     }
 
-    await verifyAdminPin(req.user.id, pin);
+    await verifyAdminPinFn(req.user.id, pin);
     return res.json({ ok: true });
   } catch (err) {
     return handleRouteError(res, err, 'POST /auth/verify-pin');
@@ -152,9 +160,7 @@ router.post('/auth/verify-pin', requireAuth, async (req, res) => {
 
 router.post('/auth/signup', async (req, res) => {
   try {
-    const ip = req.ip || req.socket?.remoteAddress || '';
-    const isLocal = ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
-    if (!config.allowSignup && !isLocal) {
+    if (!cfg.allowSignup) {
       return res.status(403).json({ error: 'Signup is disabled' });
     }
 
@@ -165,7 +171,7 @@ router.post('/auth/signup', async (req, res) => {
     }
 
     const cleanUsername = username.trim();
-    const { rows: existing } = await query(
+    const { rows: existing } = await queryFn(
       'SELECT id FROM users WHERE lower(username) = lower($1)',
       [cleanUsername]
     );
@@ -176,7 +182,7 @@ router.post('/auth/signup', async (req, res) => {
     validatePasswordForRole(password, 'cashier', 'password');
     const passwordHash = await bcrypt.hash(password, 10);
 
-    const { rows } = await query(
+    const { rows } = await queryFn(
       `INSERT INTO users (name, username, password_hash, role, is_active)
        VALUES ($1, $2, $3, 'cashier', FALSE)
        RETURNING id, name, username, role, is_active`,
@@ -193,4 +199,7 @@ router.post('/auth/signup', async (req, res) => {
   }
 });
 
-export default router;
+  return router;
+}
+
+export default createAuthRouter();
