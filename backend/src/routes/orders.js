@@ -27,6 +27,26 @@ function normalizeStatusInput(status) {
   return status === 'pending' ? 'placed' : status;
 }
 
+const MAX_ORDER_QTY = 1000;
+const MAX_AMOUNT_RECEIVED = 10000000;
+const MAX_NOTES_LENGTH = 500;
+const MAX_CUSTOMER_NAME_LENGTH = 120;
+const MAX_DELIVERY_ADDRESS_LENGTH = 300;
+const MAX_TABLE_NO_LENGTH = 20;
+
+function normalizeBoundedText(value, fieldLabel, maxLength) {
+  if (value === undefined || value === null) return { value: null };
+  if (typeof value !== 'string') {
+    return { error: `${fieldLabel} must be a string` };
+  }
+  const trimmed = value.trim();
+  if (!trimmed) return { value: null };
+  if (trimmed.length > maxLength) {
+    return { error: `${fieldLabel} cannot exceed ${maxLength} characters` };
+  }
+  return { value: trimmed };
+}
+
 function validateOrderRequest(body) {
   if (!body || typeof body !== 'object') {
     return { error: 'Request body must be a JSON object' };
@@ -49,11 +69,23 @@ function validateOrderRequest(body) {
     return { error: 'order_type must be one of: dine_in, takeaway, delivery' };
   }
 
+  const tableNoRes = normalizeBoundedText(table_no, 'table_no', MAX_TABLE_NO_LENGTH);
+  if (tableNoRes.error) return { error: tableNoRes.error };
+
+  const customerNameRes = normalizeBoundedText(customer_name, 'customer_name', MAX_CUSTOMER_NAME_LENGTH);
+  if (customerNameRes.error) return { error: customerNameRes.error };
+
+  const deliveryAddressRes = normalizeBoundedText(delivery_address, 'delivery_address', MAX_DELIVERY_ADDRESS_LENGTH);
+  if (deliveryAddressRes.error) return { error: deliveryAddressRes.error };
+
+  const orderNotesRes = normalizeBoundedText(notes, 'notes', MAX_NOTES_LENGTH);
+  if (orderNotesRes.error) return { error: orderNotesRes.error };
+
   if (order_type === 'delivery') {
     if (typeof customer_phone !== 'string' || !customer_phone.trim()) {
       return { error: 'Delivery orders require customer_phone' };
     }
-    if (typeof delivery_address !== 'string' || !delivery_address.trim()) {
+    if (!deliveryAddressRes.value) {
       return { error: 'Delivery orders require delivery_address' };
     }
   }
@@ -105,27 +137,31 @@ function validateOrderRequest(body) {
     if (hasDeal && (!Number.isInteger(item.deal_id) || item.deal_id <= 0)) {
       return { error: `items[${i}].deal_id must be a positive integer` };
     }
-    if (!Number.isInteger(item.qty) || item.qty <= 0) {
-      return { error: `items[${i}].qty must be a positive integer` };
+    if (!Number.isInteger(item.qty) || item.qty < 1 || item.qty > MAX_ORDER_QTY) {
+      return { error: `items[${i}].qty must be an integer between 1 and ${MAX_ORDER_QTY}` };
+    }
+    const itemNotesRes = normalizeBoundedText(item.notes, `items[${i}].notes`, MAX_NOTES_LENGTH);
+    if (itemNotesRes.error) {
+      return { error: itemNotesRes.error };
     }
 
     normalizedItems.push({
       variant_id: hasVariant ? item.variant_id : null,
       deal_id: hasDeal ? item.deal_id : null,
       qty: item.qty,
-      notes: typeof item.notes === 'string' && item.notes.trim() ? item.notes.trim() : null,
+      notes: itemNotesRes.value,
     });
   }
 
   return {
     data: {
       order_type,
-      table_no: typeof table_no === 'string' && table_no.trim() ? table_no.trim() : null,
-      customer_name: typeof customer_name === 'string' && customer_name.trim() ? customer_name.trim() : null,
+      table_no: tableNoRes.value,
+      customer_name: customerNameRes.value,
       customer_phone: typeof customer_phone === 'string' && customer_phone.trim() ? customer_phone.trim() : null,
-      delivery_address: typeof delivery_address === 'string' && delivery_address.trim() ? delivery_address.trim() : null,
+      delivery_address: deliveryAddressRes.value,
       discount: roundMoney(rawDiscount),
-      notes: typeof notes === 'string' && notes.trim() ? notes.trim() : null,
+      notes: orderNotesRes.value,
       payment_method: normalizedPaymentMethod,
       amount_received: parsedAmountReceived,
       items: normalizedItems,
@@ -134,7 +170,7 @@ function validateOrderRequest(body) {
 }
 
 // amount_received: cash handed over by the customer (for "Cash Received" / "Change" on the receipt).
-// Returns null when not given; throws 400 when it is not a non-negative number.
+// Returns null when not given; throws 400 when it is not a valid non-negative number up to MAX_AMOUNT_RECEIVED.
 function parseAmountReceived(value) {
   if (value === undefined || value === null || value === '') return null;
   if (typeof value === 'boolean') {
@@ -143,6 +179,9 @@ function parseAmountReceived(value) {
   const num = Number(value);
   if (!Number.isFinite(num) || num < 0) {
     throw new HttpError(400, 'amount_received must be a non-negative number');
+  }
+  if (num > MAX_AMOUNT_RECEIVED) {
+    throw new HttpError(400, `amount_received cannot exceed ${MAX_AMOUNT_RECEIVED}`);
   }
   return roundMoney(num);
 }
