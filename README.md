@@ -18,6 +18,7 @@ Designed to run locally on a single Windows PC using free, open-source software 
 ## Documentation
 
 - **Windows PC Production Setup:** [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
+- **One-Click Windows Setup Script:** [docs/SETUP_SCRIPT.md](docs/SETUP_SCRIPT.md) (`deploy\setup.bat`)
 - **Go-Live Checklist:** [docs/GO_LIVE_CHECKLIST.md](docs/GO_LIVE_CHECKLIST.md)
 - **Business Rules & Invariants:** [docs/BUSINESS_RULES.md](docs/BUSINESS_RULES.md)
 - **Roles & Accounts Guide:** [docs/ROLES_AND_ACCOUNTS.md](docs/ROLES_AND_ACCOUNTS.md)
