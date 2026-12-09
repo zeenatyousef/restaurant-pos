@@ -15,12 +15,13 @@ import {
   writeAuditLog,
 } from '../utils/helpers.js';
 
-const router = Router();
+// route factory above defines router
 
 const VALID_ORDER_TYPES = ['dine_in', 'takeaway', 'delivery'];
 const VALID_ORDER_STATUSES = ['placed', 'completed', 'cancelled'];
 const VALID_PAYMENT_METHODS = ['cash', 'card', 'online'];
 const VALID_PAYMENT_STATUSES = ['paid', 'unpaid', 'refunded'];
+const PATCH_PAYMENT_STATUSES = ['paid', 'unpaid'];
 
 function normalizeStatusInput(status) {
   return status === 'pending' ? 'placed' : status;
@@ -157,14 +158,28 @@ function resolveAmountReceived(amountReceived, paymentMethod, paymentStatus, tot
   return amountReceived;
 }
 
-router.post('/orders', requireAuth, requireRole('admin', 'cashier'), async (req, res) => {
+export function createOrdersRouter({
+  queryFn = query,
+  withTransactionFn = withTransaction,
+  getOrCreateOpenShiftFn = getOrCreateOpenShift,
+  requireAuthMw = requireAuth,
+  requireRoleMw = requireRole,
+  wakePrintWorkerFn = wakePrintWorker,
+  loadFullOrderFn = loadFullOrder,
+  loadFullOrdersFn = loadFullOrders,
+  getSettingsFn = getSettings,
+  writeAuditLogFn = writeAuditLog,
+} = {}) {
+  const router = Router();
+
+router.post('/orders', requireAuthMw, requireRoleMw('admin', 'cashier'), async (req, res) => {
   const { error, data } = validateOrderRequest(req.body);
   if (error) {
     return res.status(400).json({ error });
   }
 
   try {
-    const createdOrder = await withTransaction(async (client) => {
+    const createdOrder = await withTransactionFn(async (client) => {
       // Resolve every item from DB so prices and availability are never trusted from the client
       const resolvedItems = [];
 
@@ -238,7 +253,7 @@ router.post('/orders', requireAuth, requireRole('admin', 'cashier'), async (req,
         throw new HttpError(400, 'discount cannot exceed subtotal');
       }
 
-      const settings = await getSettings(client);
+      const settings = await getSettingsFn(client);
       const taxPercent = toNumber(settings.tax_percent) ?? 0;
       const serviceChargePercent = toNumber(settings.service_charge_percent) ?? 0;
       const deliveryChargeRate = toNumber(settings.delivery_charge) ?? 0;
@@ -262,7 +277,7 @@ router.post('/orders', requireAuth, requireRole('admin', 'cashier'), async (req,
       );
 
       // Stamp the order with the currently open shift (auto-open one if none exists)
-      const shiftId = await getOrCreateOpenShift(client, req.user.id);
+      const shiftId = await getOrCreateOpenShiftFn(client, req.user.id);
 
       const { rows: orderRows } = await client.query(
         `INSERT INTO orders (
@@ -329,10 +344,10 @@ router.post('/orders', requireAuth, requireRole('admin', 'cashier'), async (req,
         [orderId]
       );
 
-      return loadFullOrder(client, orderId);
+      return loadFullOrderFn(client, orderId);
     });
 
-    wakePrintWorker();
+    wakePrintWorkerFn();
     return res.status(201).json(createdOrder);
   } catch (err) {
     return handleRouteError(res, err, 'POST /orders');
@@ -348,7 +363,7 @@ function parseOptionalDateFilter(value, label) {
   return str;
 }
 
-router.get('/orders', requireAuth, requireRole('admin', 'cashier'), async (req, res) => {
+router.get('/orders', requireAuthMw, requireRoleMw('admin', 'cashier'), async (req, res) => {
   try {
     const {
       date,
@@ -390,7 +405,7 @@ router.get('/orders', requireAuth, requireRole('admin', 'cashier'), async (req, 
     let filterPaymentStatus = null;
     if (payment_status !== undefined && payment_status !== '') {
       if (!VALID_PAYMENT_STATUSES.includes(String(payment_status))) {
-        throw new HttpError(400, 'payment_status must be paid or unpaid');
+        throw new HttpError(400, 'payment_status must be one of: paid, unpaid, refunded');
       }
       filterPaymentStatus = String(payment_status);
     }
@@ -463,7 +478,7 @@ router.get('/orders', requireAuth, requireRole('admin', 'cashier'), async (req, 
     params.push(queryLimit);
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-    const { rows } = await query(
+    const { rows } = await queryFn(
       `SELECT id
        FROM orders
        ${whereClause}
@@ -472,17 +487,17 @@ router.get('/orders', requireAuth, requireRole('admin', 'cashier'), async (req, 
       params
     );
 
-    const orders = await loadFullOrders({ query }, rows.map((r) => r.id));
+    const orders = await loadFullOrdersFn({ query: queryFn }, rows.map((r) => r.id));
     return res.json(orders);
   } catch (err) {
     return handleRouteError(res, err, 'GET /orders');
   }
 });
 
-router.get('/orders/:id', requireAuth, requireRole('admin', 'cashier'), async (req, res) => {
+router.get('/orders/:id', requireAuthMw, requireRoleMw('admin', 'cashier'), async (req, res) => {
   try {
     const id = parsePositiveInt(req.params.id, 'order id');
-    const order = await loadFullOrder({ query }, id);
+    const order = await loadFullOrderFn({ query: queryFn }, id);
     if (!order) {
       throw new HttpError(404, 'Order not found');
     }
@@ -492,7 +507,7 @@ router.get('/orders/:id', requireAuth, requireRole('admin', 'cashier'), async (r
   }
 });
 
-router.patch('/orders/:id/status', requireAuth, requireRole('admin', 'cashier'), async (req, res) => {
+router.patch('/orders/:id/status', requireAuthMw, requireRoleMw('admin', 'cashier'), async (req, res) => {
   try {
     const id = parsePositiveInt(req.params.id, 'order id');
     const rawStatus = req.body?.status;
@@ -518,7 +533,7 @@ router.patch('/orders/:id/status', requireAuth, requireRole('admin', 'cashier'),
       cancelReason = trimmed || null;
     }
 
-    const result = await withTransaction(async (client) => {
+    const result = await withTransactionFn(async (client) => {
       const { rows } = await client.query(
         'SELECT id, status, payment_status FROM orders WHERE id = $1 FOR UPDATE',
         [id]
@@ -533,7 +548,7 @@ router.patch('/orders/:id/status', requireAuth, requireRole('admin', 'cashier'),
       }
 
       if (nextStatus === 'cancelled') {
-        const cancelledShiftId = await getOrCreateOpenShift(client, req.user.id);
+        const cancelledShiftId = await getOrCreateOpenShiftFn(client, req.user.id);
         await client.query(
           `UPDATE orders
            SET status = $1,
@@ -563,7 +578,7 @@ router.patch('/orders/:id/status', requireAuth, requireRole('admin', 'cashier'),
         );
       }
 
-      await writeAuditLog(client, {
+      await writeAuditLogFn(client, {
         userId: req.user.id,
         action: 'order.status',
         entity: 'orders',
@@ -574,7 +589,7 @@ router.patch('/orders/:id/status', requireAuth, requireRole('admin', 'cashier'),
             : { from: existing.status, to: nextStatus },
       });
 
-      const order = await loadFullOrder(client, id);
+      const order = await loadFullOrderFn(client, id);
       return {
         order,
         wasCancelled: nextStatus === 'cancelled',
@@ -583,7 +598,7 @@ router.patch('/orders/:id/status', requireAuth, requireRole('admin', 'cashier'),
     });
 
     if (result.wasCancelled) {
-      wakePrintWorker();
+      wakePrintWorkerFn();
       return res.json({ ...result.order, was_paid: result.wasPaid });
     }
 
@@ -593,7 +608,7 @@ router.patch('/orders/:id/status', requireAuth, requireRole('admin', 'cashier'),
   }
 });
 
-router.patch('/orders/:id/payment', requireAuth, requireRole('admin', 'cashier'), async (req, res) => {
+router.patch('/orders/:id/payment', requireAuthMw, requireRoleMw('admin', 'cashier'), async (req, res) => {
   try {
     const id = parsePositiveInt(req.params.id, 'order id');
     const { payment_method, payment_status, amount_received } = req.body || {};
@@ -611,11 +626,11 @@ router.patch('/orders/:id/payment', requireAuth, requireRole('admin', 'cashier')
       }
     }
 
-    if (payment_status !== undefined && !VALID_PAYMENT_STATUSES.includes(payment_status)) {
-      throw new HttpError(400, 'payment_status must be paid or unpaid');
+    if (payment_status !== undefined && !PATCH_PAYMENT_STATUSES.includes(payment_status)) {
+      throw new HttpError(400, 'payment_status must be one of: paid, unpaid');
     }
 
-    const updated = await withTransaction(async (client) => {
+    const updated = await withTransactionFn(async (client) => {
       const { rows } = await client.query(
         `SELECT id, status, payment_method, payment_status, total, amount_received
          FROM orders WHERE id = $1 FOR UPDATE`,
@@ -632,6 +647,15 @@ router.patch('/orders/:id/payment', requireAuth, requireRole('admin', 'cashier')
 
       const nextMethod = payment_method !== undefined ? nextMethodInput : existing.payment_method;
       const nextStatus = payment_status !== undefined ? payment_status : existing.payment_status;
+
+      if (req.user.role === 'cashier') {
+        if (existing.payment_status !== 'unpaid') {
+          throw new HttpError(403, 'Only admin can modify a paid order');
+        }
+        if (nextStatus !== 'paid') {
+          throw new HttpError(403, 'Cashier can only mark an unpaid order as paid');
+        }
+      }
 
       if (nextStatus === 'paid' && !nextMethod) {
         throw new HttpError(400, 'payment_method is required when payment_status is paid');
@@ -652,7 +676,7 @@ router.patch('/orders/:id/payment', requireAuth, requireRole('admin', 'cashier')
         [nextMethod, nextStatus, nextAmountReceived, id]
       );
 
-      await writeAuditLog(client, {
+      await writeAuditLogFn(client, {
         userId: req.user.id,
         action: 'order.payment',
         entity: 'orders',
@@ -671,7 +695,7 @@ router.patch('/orders/:id/payment', requireAuth, requireRole('admin', 'cashier')
         },
       });
 
-      return loadFullOrder(client, id);
+      return loadFullOrderFn(client, id);
     });
 
     return res.json(updated);
@@ -680,7 +704,7 @@ router.patch('/orders/:id/payment', requireAuth, requireRole('admin', 'cashier')
   }
 });
 
-router.post('/orders/:id/reprint', requireAuth, requireRole('admin', 'cashier'), async (req, res) => {
+router.post('/orders/:id/reprint', requireAuthMw, requireRoleMw('admin', 'cashier'), async (req, res) => {
   try {
     const orderId = parsePositiveInt(req.params.id, 'order id');
     const { printer } = req.body || {};
@@ -691,7 +715,7 @@ router.post('/orders/:id/reprint', requireAuth, requireRole('admin', 'cashier'),
 
     const printers = hasPrinter ? [printer] : ['cashier', 'kitchen'];
 
-    const result = await withTransaction(async (client) => {
+    const result = await withTransactionFn(async (client) => {
       const { rows: orderRows } = await client.query(
         'SELECT id, order_no FROM orders WHERE id = $1',
         [orderId]
@@ -708,7 +732,7 @@ router.post('/orders/:id/reprint', requireAuth, requireRole('admin', 'cashier'),
         [orderId, printers]
       );
 
-      await writeAuditLog(client, {
+      await writeAuditLogFn(client, {
         userId: req.user.id,
         action: 'order.reprint',
         entity: 'orders',
@@ -735,11 +759,14 @@ router.post('/orders/:id/reprint', requireAuth, requireRole('admin', 'cashier'),
       return { ok: true, order_id: orderId, jobs };
     });
 
-    wakePrintWorker();
+    wakePrintWorkerFn();
     return res.status(201).json(result);
   } catch (err) {
     return handleRouteError(res, err, 'POST /orders/:id/reprint');
   }
 });
 
-export default router;
+  return router;
+}
+
+export default createOrdersRouter();
