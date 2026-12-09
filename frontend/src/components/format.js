@@ -1,3 +1,11 @@
+const UNPRINTABLE_SCRIPT_RE =
+  /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+
+export function containsUnprintableScript(text) {
+  if (text === null || text === undefined) return false;
+  return UNPRINTABLE_SCRIPT_RE.test(String(text));
+}
+
 export function formatRs(amount) {
   const num = Number(amount || 0);
   const abs = Math.abs(num);

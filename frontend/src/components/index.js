@@ -11,6 +11,7 @@ export { default as Toast, ToastProvider, useToast } from './Toast.jsx';
 export { default as ZReportCard, normalizeZReport } from './ZReportCard.jsx';
 export { Badge, ErrorBanner, LoadingSkeleton, SuccessBanner } from './Status.jsx';
 export {
+  containsUnprintableScript,
   downloadCsv,
   formatMonthLabel,
   formatOrderType,

@@ -13,6 +13,10 @@ import {
   UtensilsCrossed,
   X,
 } from 'lucide-react';
+import { containsUnprintableScript } from '../../../components/format.js';
+
+const URDU_SCRIPT_WARNING =
+  'Urdu script print nahi hogi. Roman Urdu ya English mein likhein.';
 
 function formatPrice(amount) {
   return `Rs ${Number(amount).toLocaleString('en-PK')}`;
@@ -292,8 +296,16 @@ export default function CartPanel({
                     </div>
                   )}
                   <p className="text-[11px] font-medium text-[var(--pos-muted)] pl-1">
-                    You may write in Roman Urdu or English
+                    Roman Urdu ya English mein likhein (Urdu script print nahi hoti)
                   </p>
+                  {containsUnprintableScript(line.notes) && (
+                    <p
+                      role="status"
+                      className="text-[11px] font-medium text-amber-600 dark:text-amber-400 pl-1"
+                    >
+                      {URDU_SCRIPT_WARNING}
+                    </p>
+                  )}
                 </div>
               </div>
             ))}
@@ -369,6 +381,14 @@ export default function CartPanel({
                 placeholder="Or type table / hall (e.g. 12)"
                 className="w-full h-11 px-3.5 rounded-xl border border-[var(--pos-border)] bg-[var(--pos-surface)] text-base text-[var(--pos-text)] placeholder:text-[var(--pos-muted)] focus:outline-none focus:ring-2 focus:ring-[#EA580C] focus:border-[#EA580C] focus:bg-[var(--pos-card)] transition duration-150"
               />
+              {containsUnprintableScript(tableNo) && (
+                <p
+                  role="status"
+                  className="text-[11px] font-medium text-amber-600 dark:text-amber-400 mt-1 pl-1"
+                >
+                  {URDU_SCRIPT_WARNING}
+                </p>
+              )}
             </div>
           )}
 
@@ -387,9 +407,17 @@ export default function CartPanel({
                   type="text"
                   value={customerName || ''}
                   onChange={(e) => onCustomerNameChange(e.target.value)}
-                  placeholder="Optional"
+                  placeholder="Optional (Roman Urdu / English)"
                   className="w-full h-11 px-3.5 rounded-xl border border-[var(--pos-border)] bg-[var(--pos-surface)] text-base text-[var(--pos-text)] placeholder:text-[var(--pos-muted)] focus:outline-none focus:ring-2 focus:ring-[#EA580C] focus:border-[#EA580C] focus:bg-[var(--pos-card)] transition duration-150"
                 />
+                {containsUnprintableScript(customerName) && (
+                  <p
+                    role="status"
+                    className="text-[11px] font-medium text-amber-600 dark:text-amber-400 mt-1 pl-1"
+                  >
+                    {URDU_SCRIPT_WARNING}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -421,9 +449,17 @@ export default function CartPanel({
                   rows={2}
                   value={deliveryAddress}
                   onChange={(e) => onDeliveryAddressChange(e.target.value)}
-                  placeholder="House, street, area..."
+                  placeholder="House, street, area (Roman Urdu / English)"
                   className="w-full px-3.5 py-2 rounded-xl border border-[var(--pos-border)] bg-[var(--pos-surface)] text-base text-[var(--pos-text)] placeholder:text-[var(--pos-muted)] focus:outline-none focus:ring-2 focus:ring-[#EA580C] focus:border-[#EA580C] focus:bg-[var(--pos-card)] resize-none transition duration-150"
                 />
+                {containsUnprintableScript(deliveryAddress) && (
+                  <p
+                    role="status"
+                    className="text-[11px] font-medium text-amber-600 dark:text-amber-400 mt-1 pl-1"
+                  >
+                    {URDU_SCRIPT_WARNING}
+                  </p>
+                )}
               </div>
             </div>
           )}
