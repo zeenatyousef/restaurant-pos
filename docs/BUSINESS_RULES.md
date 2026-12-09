@@ -1,60 +1,54 @@
 # Khan Dera Restaurant POS — Enforced Business Rules
 
-Every rule below is verified against the codebase (`backend/src/` and `frontend/src/`).
+Every rule below is verified against the codebase (`backend/src/`, `docs/migrations/`, and `frontend/src/`).
 
 ---
 
-## 1. Authentication & Role-Based Access
+## 1. Authentication, Signup & Rate Limiting
 - **Password policy:** All roles (`admin` and `cashier`) require a password of **at least 8 characters** (`validatePasswordForRole` in `backend/src/utils/helpers.js`). Usernames are matched case-insensitively (`lower(username)`).
 - **Session revocation:** Every authenticated request checks PostgreSQL for `is_active = TRUE` and matching `token_version`. Changing or resetting a password or deactivating an account invalidates old JWTs immediately.
-- **Role boundaries:**
-  - `cashier`: can view menu, place orders, update payment on non-cancelled orders, request reprints, and open/close shared shifts (`GET /api/shifts`, `POST /api/shifts/open`, `POST /api/shifts/close`). Cannot cancel orders (`403`), cannot delete purchases/expenses (`403`), and cannot access admin reports, user management, settings, or backups (`403`).
-  - `admin`: full POS + `/admin` access (menu/price management, order cancellation, purchase/expense deletion, reports, Z-report history, users, settings, manual backup).
-  - *Sold-out toggle note:* In the frontend UI, sold-out controls exist only on **Admin -> Menu** (`frontend/src/pages/admin/MenuPage.jsx`). At the backend API level, `PATCH /api/menu-items/:id/availability` permits `admin` and `cashier` while `PUT /api/deals/:id` requires `admin`.
+- **Public signup (`POST /api/auth/signup`):** Unconditionally returns **`403`** whenever `ALLOW_SIGNUP=false` (even from `127.0.0.1` / `::1`). Production keeps `ALLOW_SIGNUP=false`.
+- **Login rate limit (`POST /api/auth/login`):** In-memory per **IP + username** limiter (`backend/src/utils/loginRateLimiter.js`): after **10 failed attempts** within 5 minutes, returns **`429`** (`"Too many failed login attempts. Please try again in 5 minutes."`) for **5 minutes**. A successful login resets the counter. Disabled under `NODE_ENV=test`.
+- **Health endpoint (`GET /api/health`):** In `NODE_ENV=production`, DB failures return a generic `"Database connection failed"` error (no raw driver error text).
 
-## 2. Menu, Pricing & Discounts
-- **Server-side pricing:** `POST /api/orders` always reads prices from `menu_item_variants.price` and `deals.price`; any client-supplied `unit_price` is ignored.
-- **Unpriced items (`price IS NULL`):** Hidden from the cashier `/pos` menu (`MenuScreen` filters them out) and rejected by `POST /api/orders` (`400`).
-- **Unavailable / archived items:** Orders containing archived items or unavailable items/variants/deals are rejected (`400`).
-- **Discounts are OFF:** Passing any `discount > 0` to `POST /api/orders` is rejected with `400` (`"Discounts are not allowed"`).
-- **Default settings:** `docs/schema.sql` seeds `tax_percent = '0'`, `service_charge_percent = '0'`, and `delivery_charge = '0'` until changed by an admin in Settings.
+## 2. Role Boundaries (`admin` vs `cashier`)
+- `cashier`: can view menu, place orders, mark orders `completed`, mark **unpaid** orders as `paid`, reprint slips, retry failed print jobs, and open/close shared register shifts. Cannot cancel orders (`403`), cannot modify already-paid orders (`403`), cannot delete purchases/expenses (`403`), and cannot access admin reports, user management, settings, or backups (`403`).
+- `admin`: full POS + `/admin` access.
+- *Sold-out toggle note:* UI exposes sold-out toggles only on **Admin -> Menu** (`MenuPage.jsx`). At the API level, `PATCH /api/menu-items/:id/availability` accepts `admin` and `cashier`, while `PUT /api/deals/:id` requires `admin`.
 
-## 3. Payment Methods & Cash Tender
-- **Valid methods:** `cash`, `card`, `online` (or `null`/empty -> `'unpaid'`). Any other value in `POST /api/orders`, `PATCH /api/orders/:id/payment`, `GET /api/orders?payment_method=...`, or `GET /api/reports/export` fails with `400` (`"payment_method must be one of: cash, card, online, or null"`). `GET /api/orders?payment_method=unpaid` filters unpaid orders.
-- **Delivery default:** Switching order type to **Delivery** in `/pos` defaults the payment method selector to **Online** (`PosPage.jsx`), which the cashier can override if needed.
-- **`amount_received` rule:** Validated and stored **only for paid `cash` orders**.
-  - For paid `cash`: if provided, `amount_received < total` returns `400`.
-  - For `card`, `online`, or `unpaid`: `amount_received` is forced to `null` (not stored).
+## 3. Menu Pricing, Discounts & Input Limits
+- **Server-side pricing:** `POST /api/orders` reads prices exclusively from `menu_item_variants.price` and `deals.price`; client `unit_price` is ignored.
+- **Unpriced & unavailable items:** Items/variants with `price IS NULL` are hidden on `/pos` (`MenuScreen`) and rejected by `POST /api/orders` (`400`). Archived or unavailable items/variants/deals are rejected (`400`).
+- **Discounts are OFF:** Any `discount > 0` returns `400` (`"Discounts are not allowed"`).
+- **Default tax & charges:** `docs/schema.sql` seeds `tax_percent = '0'`, `service_charge_percent = '0'`, and `delivery_charge = '0'` until updated by an admin.
+- **Input bounds (`POST /api/orders`, and `PATCH /api/orders/:id/payment` for `amount_received`):**
+  - `qty`: integer `1..1000`
+  - `amount_received`: non-negative number `<= 10000000`
+  - `notes` (order-level & item-level): `<= 500` characters (Urdu UTF-8 text saves cleanly)
+  - `customer_name`: `<= 120` characters
+  - `delivery_address`: `<= 300` characters
+  - `table_no`: `<= 20` characters
+  - Violations return `400`, never `500`.
 
-## 4. Order Placement, Printing Queue & Reliability
-- **Order always saved even if printing fails:** `POST /api/orders` inserts the order, `order_items`, and two `print_jobs` (`cashier`, `kitchen`) inside a single DB transaction (`withTransaction`), commits, and wakes the print worker asynchronously. A printer offline/network timeout only marks the `print_jobs` row `failed`.
-- **Print job statuses & retries (`backend/src/printing/worker.js`):**
-  - Statuses: `pending`, `printing`, `printed`, `failed`, `cancelled`.
-  - Poll interval: `2000ms` (batch size `5`). Stuck `'printing'` jobs reset to `'pending'` on backend startup.
-  - Auto-retry backoff: `10s * retries`, up to **`MAX_AUTO_RETRIES = 3`**. After 3 failures, manual retry from POS/Admin is required. Retrying a `cancelled` job returns `400`.
-- **Thermal slip layout rules (80mm / 42 columns):**
-  - **Customer receipt (`receipt.js`):** centered double-size primary name, centered bold subtitle/address/phone, `qty > 1` shows `@ Rs X each`, bold `TOTAL`, bold `Cash Received` & `Change` (only on paid cash orders with amount entered), unpaid orders omit payment/status lines, single centered Font B `Gen-Z Tech` credit line at the bottom of the customer receipt only, **no `Serial #` line**.
-  - **Kitchen ticket (`kitchenTicket.js`) & Cancel slip (`cancelSlip.js`):** **no prices**, **no `Serial #` line**, **no Font B credit line**. Deal contents (`deal_items`) print under the deal line.
-  - **Urdu / non-ASCII handling:** `escpos.js` replaces non-ASCII characters with `?`. `kitchenTicket.js` prints `NOTE: [non-English text]` for Urdu-only notes, and `CartPanel.jsx` warns cashiers when non-printable Urdu script is entered so they write Roman Urdu or English.
-  - **Cash drawer kick (`shouldOpenDrawer`):** Fires **only** for `cashier` slips when `OPEN_DRAWER=true`, never for `kitchen` slips.
+## 4. Payment Methods, `PATCH /orders/:id/payment` & `amount_received`
+- **Valid methods:** `cash`, `card`, `online` (or `null`/empty -> `'unpaid'` on order creation). Invalid values return `400` (`"payment_method must be one of: cash, card, online, or null"`). Switching to **Delivery** on `/pos` defaults payment method to **Online**.
+- **`PATCH /api/orders/:id/payment` rules:**
+  - **Cashier:** may **only** move an `'unpaid'` order to `'paid'` (with `payment_method` + `amount_received` rules). Modifying any already-paid order (`paid -> unpaid`, changing method, etc.) or keeping `'unpaid'` returns **`403`**.
+  - **Admin:** may update a paid order's `payment_method` and switch `paid <-> unpaid` (`200`).
+  - **Everyone (admin & cashier):** setting `payment_status: 'refunded'` through this endpoint returns **`400`** (`"payment_status must be one of: paid, unpaid"`). Refunds happen only via the cancel flow.
+- **`amount_received` rule:** Validated (`>= total` when sent, `<= 10000000`) and stored **only for paid `cash` orders**. For `card`, `online`, or `unpaid`, stored as `null`.
 
-## 5. Order Cancellation Flow
-- **Admin only:** Only `admin` can set `status = 'cancelled'` via `PATCH /api/orders/:id/status` (`403` for cashiers). Already cancelled orders cannot be modified (`400`).
-- **Reason & audit trail:** Optional `reason` up to **`200` characters** (`> 200` -> `400`), saved in `orders.cancellation_reason` and `audit_log` (`action = 'order.status'`).
-- **Refund & shift attribution:** `payment_status` stays `'paid'` if already paid; the cancel response includes `was_paid` (`true` or `false`). `cancelled_at = now()` and `cancelled_shift_id` (current open shift) are recorded.
-- **Print job handling on cancel:** Existing `'order'` jobs still `'pending'` or `'failed'` are marked `status = 'cancelled'` (`last_error = 'order cancelled'`), while `'printing'` / `'printed'` jobs are untouched. A new `'kitchen'` print job with `job_type = 'cancel'` is queued (`buildCancelSlip` prints `## CANCELLED`, order `#`, table or order type, time, reason if present, and item quantities without prices).
+## 5. Order Persistence, Cancellation & Thermal Printing
+- **Order always saved even if printing fails:** `POST /api/orders` inserts the order, `order_items`, and initial `cashier` + `kitchen` `print_jobs` inside one DB transaction, commits, and wakes `print-worker` asynchronously. Printer failures only mark `print_jobs` `'failed'`.
+- **Print job statuses & retries (`worker.js`):** Statuses are `pending`, `printing`, `printed`, `failed`, `cancelled`. Auto-retries run with `10s * retries` backoff up to **`MAX_AUTO_RETRIES = 3`**; stuck `'printing'` jobs reset to `'pending'` on startup. Retrying a `'cancelled'` job returns `400`.
+- **Cancellation flow (`PATCH /api/orders/:id/status`):** Admin-only (`403` for cashiers). Optional `reason <= 200` chars saved on `orders` and `audit_log`. Records `cancelled_at = now()` and `cancelled_shift_id`, keeps `payment_status` as `'paid'` if paid, returns `was_paid`, marks pending/failed `'order'` print jobs `'cancelled'`, and queues a kitchen `'cancel'` slip (`buildCancelSlip`).
+- **Thermal slip rules (42 cols, 80mm):**
+  - Customer receipt: centered 2x name, `@ Rs X each` when `qty > 1`, bold `TOTAL` / `Cash Received` / `Change`, unpaid orders omit payment/status lines, one centered Font B `Gen-Z Tech` credit line on customer receipt only, **no `Serial #` line**.
+  - Kitchen ticket & cancel slip: **no prices**, **no `Serial #`**, **no Font B credit line**.
+  - Non-ASCII script: `escpos.js` turns non-ASCII into `?`, `kitchenTicket.js` prints `NOTE: [non-English text]` for Urdu-only notes, and `/pos` (`CartPanel.jsx`) displays a Roman Urdu/English hint and amber warning when Urdu script is typed.
+  - Drawer kick (`shouldOpenDrawer`): fires only on `cashier` slips when `OPEN_DRAWER=true` (kept `false` for manual drawers).
 
-## 6. Shifts & Z-Report Math (`backend/src/utils/zReportMath.js`)
-- **Single open shift workflow:** Cashiers/admins open and close shared shifts (`GET /api/shifts/preview`, `POST /api/shifts/open`, `POST /api/shifts/close`). Attempting to close an already-closed shift returns `400`.
-- **Policy assumption flag:** `COUNT_CANCELLED_PAID_AS_REFUND = true` (pending final client confirmation on whether cash is always returned on cancelled paid orders; flip to `false` if not).
-- **Consistent non-double-deducting formula:**
-  - `salesTotal`: non-cancelled orders created in the shift (`cancelled` orders excluded).
-  - `cashSalesGross`: all paid/refunded `cash` orders created in the shift (including ones later cancelled, so `cashRefunds` deducts from the right baseline without double-counting).
-  - `cashRefunds`, `cardRefunds`, `onlineRefunds`: cancelled paid (or `'refunded'`) orders attributed to the shift in which they were **cancelled** (`cancelled_shift_id` — cross-shift safe: a Shift 1 order cancelled in Shift 2 deducts from Shift 2's drawer).
-  - **`expectedCash = openingCash + cashSalesGross - cashRefunds`**.
-  - `cardRefunds` and `onlineRefunds` are displayed separately on the Z-report and **never subtracted from `expectedCash`**.
-
-## 7. Reports & CSV Exports (`backend/src/routes/reports.js`)
-- **Cancelled exclusion:** Cancelled orders (`status <> 'cancelled'`) are excluded from `/api/reports/sales`, `/api/reports/monthly`, `/api/reports/export` sales totals/CSVs (unless filtered/status-listed cleanly by `v_daily_sales`, `v_item_sales`, `v_monthly_summary`), and daily/top-item summaries.
-- **Day-accurate monthly ranges:** `GET /api/reports/monthly` and `GET /api/reports/purchase-items` support inclusive `from`/`to` (`YYYY-MM-DD`) and `?month=YYYY-MM`. Validation requires valid dates, `from <= to`, and at most **`366` days** (`400` otherwise). When `from`/`to` are omitted on `/reports/monthly`, all months matching `v_monthly_summary` are returned.
-- **Exports:** `GET /api/reports/export?type=sales` accepts `payment_method` (`cash|card|online`) and outputs UTF-8 BOM CSV including the `payment_method` column.
+## 6. Shifts, Z-Report Math & Reports
+- **One open shift at a time:** Enforced in PostgreSQL by partial unique index `uq_shifts_one_open` (`docs/migrations/014_one_open_shift.sql`); concurrent `POST /shifts/open` returns `400` `"A shift is already open"`, and `getOrCreateOpenShift` recovers via savepoint. Closed shifts cannot close twice (`400`).
+- **Z-report math (`zReportMath.js`):** **`COUNT_CANCELLED_PAID_AS_REFUND = true`** (assumption pending final client confirmation). `expectedCash = openingCash + cashSalesGross - cashRefunds` (cancelled-paid cash orders attributed to `cancelled_shift_id` for cross-shift accuracy). `cardRefunds` and `onlineRefunds` are shown separately and **never subtracted from `expectedCash`**.
+- **Reports (`reports.js`):** Cancelled orders (`status <> 'cancelled'`) are excluded from sales/monthly reports. `GET /api/reports/monthly` and `/purchase-items` support inclusive `from`/`to` (`YYYY-MM-DD`) and `?month=YYYY-MM` with a **366-day max span** (`400` above 366). `/reports/export` supports `payment_method` filter and includes `payment_method` in CSV.

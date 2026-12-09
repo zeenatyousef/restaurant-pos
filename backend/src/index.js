@@ -9,6 +9,7 @@ import { pool } from './db.js';
 import routes from './routes/index.js';
 import { startPrintWorker } from './printing/worker.js';
 import { startBackupScheduler } from './backup.js';
+import { createHealthHandler } from './utils/health.js';
 import { getKarachiToday } from './utils/helpers.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -51,18 +52,7 @@ app.use((req, res, next) => {
   next();
 });
 
-app.get('/api/health', async (req, res) => {
-  try {
-    await pool.query('SELECT 1');
-    res.json({ ok: true, db: 'connected', printMode: config.printMode });
-  } catch (err) {
-    res.status(500).json({
-      ok: false,
-      db: 'not connected',
-      error: err?.message || err?.code || String(err),
-    });
-  }
-});
+app.get('/api/health', createHealthHandler({ queryPool: pool, cfg: config }));
 
 app.use('/api', routes);
 app.use('/api', (req, res) => {

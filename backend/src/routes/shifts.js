@@ -14,7 +14,16 @@ import { printSlip } from '../printing/printers.js';
 import { buildZReport } from '../printing/templates/zReport.js';
 import { calculateShiftZReport } from '../utils/zReportMath.js';
 
-const router = Router();
+export function createShiftsRouter({
+  queryFn = query,
+  withTransactionFn = withTransaction,
+  requireAuthMw = requireAuth,
+  requireRoleMw = requireRole,
+  getSettingsFn = getSettings,
+  printSlipFn = printSlip,
+  writeAuditLogFn = writeAuditLog,
+} = {}) {
+  const router = Router();
 
 async function getOpenShift(client) {
   const { rows } = await client.query(
@@ -59,9 +68,9 @@ async function computeSummary(client, shift) {
 }
 
 // GET /shifts/preview
-router.get('/shifts/preview', requireAuth, requireRole('admin', 'cashier'), async (req, res) => {
+router.get('/shifts/preview', requireAuthMw, requireRoleMw('admin', 'cashier'), async (req, res) => {
   try {
-    const result = await withTransaction(async (client) => {
+    const result = await withTransactionFn(async (client) => {
       const shift = await getOpenShift(client);
       if (!shift) {
         return { openShift: null, summary: null };
@@ -94,12 +103,12 @@ router.get('/shifts/preview', requireAuth, requireRole('admin', 'cashier'), asyn
 });
 
 // POST /shifts/close
-router.post('/shifts/close', requireAuth, requireRole('admin', 'cashier'), async (req, res) => {
+router.post('/shifts/close', requireAuthMw, requireRoleMw('admin', 'cashier'), async (req, res) => {
   try {
     const closingCash = parseNonNegativeNumber(req.body?.closing_cash ?? 0, 'closing_cash');
     const notes = typeof req.body?.notes === 'string' ? req.body.notes.trim() || null : null;
 
-    const result = await withTransaction(async (client) => {
+    const result = await withTransactionFn(async (client) => {
       const shift = await getOpenShift(client);
       if (!shift) {
         throw new HttpError(400, 'No open shift to close');
@@ -152,7 +161,7 @@ router.post('/shifts/close', requireAuth, requireRole('admin', 'cashier'), async
       );
       const closedShift = updated[0];
 
-      await writeAuditLog(client, {
+      await writeAuditLogFn(client, {
         userId: req.user.id,
         action: 'shift.close',
         entity: 'shifts',
@@ -177,7 +186,7 @@ router.post('/shifts/close', requireAuth, requireRole('admin', 'cashier'), async
     let printResult = null;
     let printError = null;
     try {
-      const settings = await getSettings();
+      const settings = await getSettingsFn();
       const closedByName = req.user?.name || req.user?.username || '';
       const lines = buildZReport(
         {
@@ -203,7 +212,7 @@ router.post('/shifts/close', requireAuth, requireRole('admin', 'cashier'), async
         },
         settings
       );
-      printResult = await printSlip('cashier', lines, settings);
+      printResult = await printSlipFn('cashier', lines, settings);
     } catch (err) {
       printError = err?.message || String(err);
     }
@@ -225,29 +234,37 @@ router.post('/shifts/close', requireAuth, requireRole('admin', 'cashier'), async
 });
 
 // POST /shifts/open  (optional manual open with float)
-router.post('/shifts/open', requireAuth, requireRole('admin', 'cashier'), async (req, res) => {
+router.post('/shifts/open', requireAuthMw, requireRoleMw('admin', 'cashier'), async (req, res) => {
   try {
     const openingCash = parseNonNegativeNumber(req.body?.opening_cash ?? 0, 'opening_cash');
     const notes = typeof req.body?.notes === 'string' ? req.body.notes.trim() || null : null;
-    const result = await withTransaction(async (client) => {
-      const existing = await getOpenShift(client);
-      if (existing) {
+    let result;
+    try {
+      result = await withTransactionFn(async (client) => {
+        const existing = await getOpenShift(client);
+        if (existing) {
+          throw new HttpError(400, 'A shift is already open');
+        }
+        const { rows } = await client.query(
+          `INSERT INTO shifts (opened_at, opened_by, status, opening_cash, notes)
+           VALUES (now(), $1, 'open', $2, $3) RETURNING *`,
+          [req.user.id, openingCash, notes]
+        );
+        await writeAuditLogFn(client, {
+          userId: req.user.id,
+          action: 'shift.open',
+          entity: 'shifts',
+          entityId: rows[0].id,
+          details: { opening_cash: openingCash },
+        });
+        return rows[0];
+      });
+    } catch (err) {
+      if (err?.code === '23505') {
         throw new HttpError(400, 'A shift is already open');
       }
-      const { rows } = await client.query(
-        `INSERT INTO shifts (opened_at, opened_by, status, opening_cash, notes)
-         VALUES (now(), $1, 'open', $2, $3) RETURNING *`,
-        [req.user.id, openingCash, notes]
-      );
-      await writeAuditLog(client, {
-        userId: req.user.id,
-        action: 'shift.open',
-        entity: 'shifts',
-        entityId: rows[0].id,
-        details: { opening_cash: openingCash },
-      });
-      return rows[0];
-    });
+      throw err;
+    }
     res.json(result);
   } catch (err) {
     return handleRouteError(res, err, 'POST /shifts/open');
@@ -255,9 +272,9 @@ router.post('/shifts/open', requireAuth, requireRole('admin', 'cashier'), async 
 });
 
 // GET /shifts
-router.get('/shifts', requireAuth, requireRole('admin', 'cashier'), async (req, res) => {
+router.get('/shifts', requireAuthMw, requireRoleMw('admin', 'cashier'), async (req, res) => {
   try {
-    const { rows } = await query(
+    const { rows } = await queryFn(
       `SELECT id, opened_at, closed_at, opened_by, closed_by, opening_cash, closing_cash, status,
               sales_total, cash_sales, card_sales, online_sales, refunds_total, discounts_total,
               orders_count, cancelled_count, expected_cash, variance, notes, summary
@@ -276,4 +293,7 @@ router.get('/shifts', requireAuth, requireRole('admin', 'cashier'), async (req, 
   }
 });
 
-export default router;
+  return router;
+}
+
+export default createShiftsRouter();

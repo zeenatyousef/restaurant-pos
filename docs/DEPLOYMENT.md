@@ -8,25 +8,27 @@ This guide explains how to set up the Khan Dera Restaurant POS system on the res
 
 1. **Install Node.js LTS** (version 22 or newer):
    - Download the **LTS** Windows installer from https://nodejs.org and click Next through the installer.
-2. **Install PostgreSQL 18**:
+2. **Install PostgreSQL** (18 or 19):
    - Download from https://www.postgresql.org/download/windows/.
    - During setup, write down the **password** you choose for the `postgres` user and the **port** (normally `5432`, or `55432` if changed).
+   - Check which version folder was installed under `C:\Program Files\PostgreSQL\` (e.g. `18` or `19`) so you set `PG_BIN` to the real `\bin` folder.
 3. **Create the database and load the schema, menu, and migrations** (follow this exact order):
 
    **Exact Database Setup Order (for restaurant PC):**
    1. Create the empty `restaurant_pos` database (`createdb`).
    2. Load `docs\schema.sql` (creates tables).
    3. Load `docs\seed_menu.sql` (loads the menu).
-   4. Configure `backend\.env` and run `npm install` then `npm run migrate` in `backend\` (applies all `001`–`013` migrations safely in order and records them in `schema_migrations`).
+   4. Configure `backend\.env` and run `npm install` then `npm run migrate` in `backend\` (applies all `001`–`014` migrations safely in order and records them in `schema_migrations`).
 
-   First, open **PowerShell** (or **bash**) and run steps 1–3 (replace `5432` with your port if different, and replace `<STRONG_PASSWORD>` with your PostgreSQL password):
+   First, open **PowerShell** (or **bash**) and run steps 1–3 (replace `<VER>` with your installed PostgreSQL version e.g. `18` or `19`, replace `5432` with your port if different, and replace `<STRONG_PASSWORD>`):
 
    ```powershell
    # PowerShell
+   $PG_BIN = (Get-ChildItem "C:\Program Files\PostgreSQL\*\bin" | Sort-Object FullName -Descending | Select-Object -First 1).FullName
    $env:PGPASSWORD = "<STRONG_PASSWORD>"
-   & "C:\Program Files\PostgreSQL\18\bin\createdb.exe" -U postgres -h 127.0.0.1 -p 5432 restaurant_pos
-   & "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres -h 127.0.0.1 -p 5432 -d restaurant_pos -f "C:\restaurant-pos\docs\schema.sql"
-   & "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres -h 127.0.0.1 -p 5432 -d restaurant_pos -f "C:\restaurant-pos\docs\seed_menu.sql"
+   & "$PG_BIN\createdb.exe" -U postgres -h 127.0.0.1 -p 5432 restaurant_pos
+   & "$PG_BIN\psql.exe" -U postgres -h 127.0.0.1 -p 5432 -d restaurant_pos -f "C:\restaurant-pos\docs\schema.sql"
+   & "$PG_BIN\psql.exe" -U postgres -h 127.0.0.1 -p 5432 -d restaurant_pos -f "C:\restaurant-pos\docs\seed_menu.sql"
    Remove-Item Env:PGPASSWORD   # clear the password when done
    ```
    ```bash
@@ -42,7 +44,7 @@ This guide explains how to set up the Khan Dera Restaurant POS system on the res
 
    Then configure `backend\.env` in Section 2 and run `npm run migrate` (step 4). You do **not** need to run the `.sql` files in `docs\migrations\` manually — `npm run migrate` tracks them in `schema_migrations`, safely handles older databases that already applied earlier filenames, and stops on the first error if anything goes wrong.
 
-   Migrations applied in order (`001`–`013`):
+   Migrations applied in order (`001`–`014`):
    - `001_print_jobs_last_attempt.sql` — print retry timestamp
    - `002_menu_items_archived.sql` — menu item archiving (`is_archived`)
    - `003_users_token_version.sql` — JWT revocation (`token_version`)
@@ -56,6 +58,7 @@ This guide explains how to set up the Khan Dera Restaurant POS system on the res
    - `011_shift_id_on_orders.sql` — link orders to shifts (`shift_id`)
    - `012_orders_cancelled_at.sql` — cancellation timestamp & shift (`cancelled_at`, `cancelled_shift_id`) for Z-report refunds
    - `013_payment_method_online.sql` — re-allow `online` payment method alongside `cash` and `card`
+   - `014_one_open_shift.sql` — enforce at most one open shift at a time (`uq_shifts_one_open`)
 
 ---
 
@@ -77,27 +80,29 @@ This guide explains how to set up the Khan Dera Restaurant POS system on the res
    KITCHEN_PRINTER=
    KITCHEN_PRINTER_IP=192.168.1.50
    KITCHEN_PRINTER_PORT=9100
-   OPEN_DRAWER=true
+   OPEN_DRAWER=false
    DRAWER_PIN=0
    DRAWER_PULSE_ON=25
    DRAWER_PULSE_OFF=250
    CUT_MODE=partial
    PRINTER_STATUS_CHECK=false
-   PG_BIN=C:\Program Files\PostgreSQL\18\bin
+   # Set PG_BIN to the actual installed PostgreSQL bin folder on this PC (e.g. 18 or 19):
+   PG_BIN=C:\Program Files\PostgreSQL\<VER>\bin
+   # Use C:\restaurant-pos-backups if the PC has no D: drive, or point inside Google Drive for desktop:
    BACKUP_DIR=G:\My Drive\restaurant-pos-backups
    BACKUP_HOUR=3
    ```
 
    > **Important:** In production (`NODE_ENV=production`), `JWT_SECRET` **must** be at least 32 characters long and not the default `'dev-secret-change-me'`, or the server will refuse to start. You can generate one with:
    > `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
-   > Keep `ALLOW_SIGNUP=false` in production. See [backend/README.md](../backend/README.md) for all env defaults (omitting `BACKUP_DIR` defaults to `%APPDATA%\restaurant-pos-backups`). If using a **single Bixolon SRP-350plusIII** for both cashier and kitchen slips, set `KITCHEN_PRINT_MODE=windows` and leave `KITCHEN_PRINTER=` blank so kitchen jobs fall back to `CASHIER_PRINTER`.
+   > Keep `ALLOW_SIGNUP=false` in production (`POST /api/auth/signup` returns `403` unconditionally, even from localhost). See [backend/README.md](../backend/README.md) for all env defaults (omitting `BACKUP_DIR` defaults to `%APPDATA%\restaurant-pos-backups`). If using a **single Bixolon SRP-350plusIII** for both cashier and kitchen slips, set `KITCHEN_PRINT_MODE=windows` and leave `KITCHEN_PRINTER=` blank so kitchen jobs fall back to `CASHIER_PRINTER`.
 
 3. Install backend dependencies and run database migrations:
    ```powershell
    cd C:\restaurant-pos\backend
    npm install
    npm run migrate -- --status   # check which migrations are pending
-   npm run migrate               # apply pending migrations (001-013)
+   npm run migrate               # apply pending migrations (001-014)
    ```
 
 4. Build the frontend so the backend serves `/pos` and `/admin` directly on port `4000` (`VITE_USE_MOCK` must be `'true'` to enable mock data; leaving it empty/unset or `'false'` builds for the real backend):
@@ -145,7 +150,7 @@ This guide explains how to set up the Khan Dera Restaurant POS system on the res
    Get-Printer | Select-Object Name
    ```
 3. Put that exact name (for example `BIXOLON SRP-350plusIII`) into `CASHIER_PRINTER` in `backend\.env` (and/or **Admin -> Settings -> Cashier Printer**).
-4. Set `CASHIER_PRINT_MODE=windows` and `OPEN_DRAWER=true` (only if an RJ11 cash drawer is plugged into the printer; leave `false` for manual drawers).
+4. Set `CASHIER_PRINT_MODE=windows` and keep `OPEN_DRAWER=false` (the client's cash drawer is manual; set `OPEN_DRAWER=true` ONLY if a cash drawer is cable-connected via RJ11 to the Bixolon printer).
 
 ### B. Kitchen Printer (Single-Printer Fallback or Dual LAN Printer)
 - **Single-printer restaurant setup:** Set `KITCHEN_PRINT_MODE=windows`, leave `KITCHEN_PRINTER=` empty in `backend\.env` (and Admin Settings blank), and kitchen tickets print on the same Bixolon cashier printer.
@@ -176,8 +181,9 @@ curl -s -X POST http://localhost:4000/api/printers/test -H "Authorization: Beare
 Use **NSSM (Non-Sucking Service Manager)** so the POS server starts automatically when Windows boots and restarts automatically if it ever crashes.
 
 1. Download **NSSM** (free) from https://nssm.cc/download and extract `nssm.exe` (64-bit) to `C:\tools\nssm.exe`.
-2. Open **Command Prompt as Administrator** and run:
+2. Open **Command Prompt as Administrator**, create the `logs` directory first, and install the service:
    ```bat
+   mkdir C:\restaurant-pos\backend\logs
    C:\tools\nssm.exe install KhanDeraPOS "C:\restaurant-pos\backend\scripts\start-prod.bat"
    C:\tools\nssm.exe set KhanDeraPOS AppDirectory "C:\restaurant-pos\backend"
    C:\tools\nssm.exe set KhanDeraPOS DisplayName "Khan Dera POS Server"
@@ -216,7 +222,7 @@ Restart Windows cleanly once after setup, log in, and confirm without manually r
    New-NetFirewallRule -DisplayName "Khan Dera POS (Port 4000)" -Direction Inbound -Protocol TCP -LocalPort 4000 -Profile Private -Action Allow
    ```
 2. **Keep PostgreSQL local only**:
-   Check `C:\Program Files\PostgreSQL\18\data\postgresql.conf` and verify `listen_addresses = 'localhost'` (never `'*'`). Do **not** open port `5432`/`55432` in the firewall.
+   Check `C:\Program Files\PostgreSQL\<VER>\data\postgresql.conf` and verify `listen_addresses = 'localhost'` (never `'*'`). Do **not** open port `5432`/`55432` in the firewall.
 
 ---
 
@@ -227,23 +233,47 @@ Restart Windows cleanly once after setup, log in, and confirm without manually r
 2. **Automatic Daily Backups** (no Task Scheduler needed for backups):
    - The server backs up the database by itself every night after `BACKUP_HOUR` (`3` = 3:00 AM), and on startup if today's backup is missing. It only runs while the server is running, so make sure the server starts with Windows (section above).
    - No password prompt: the server takes the password from `DATABASE_URL` in `backend\.env`. Never write the password in any script or chat.
-   - Backups are saved as `restaurant_pos_YYYY-MM-DD_HHmm.dump` in `BACKUP_DIR` (last 30 kept). The folder is created automatically, but the **drive must exist**: if the PC has no `D:` drive, use e.g. `BACKUP_DIR=C:\restaurant-pos-backups`.
+   - Backups are saved as `restaurant_pos_YYYY-MM-DD_HHmm.dump` in `BACKUP_DIR` (last 30 kept). The folder is created automatically, but the **drive must exist**: if the PC has no `D:` drive, set `BACKUP_DIR=C:\restaurant-pos-backups` (or a Google Drive synced folder).
    - Check once after setup: restart the server, then confirm a new `.dump` file appears in `BACKUP_DIR`.
 3. **Copy Off the PC** (if the PC dies, local backups die with it):
    - Best: install **Google Drive for desktop**, sign in with the restaurant's account, and set `BACKUP_DIR` to a folder inside it, e.g. `BACKUP_DIR=G:\My Drive\restaurant-pos-backups`. Every backup then uploads automatically. Restart the server after changing `.env`.
    - Also, once a week, copy the newest `.dump` file onto a **USB drive** kept outside the restaurant.
    - Running a manual backup or restore in PowerShell: set the password with `$env:PGPASSWORD = "..."` (not `set`), only on that PC, and clear it afterwards with `Remove-Item Env:PGPASSWORD`.
    - To restore a backup on a new PC, see [RESTORE.md](RESTORE.md).
-   - **Deployment day check & First-Day Sign-Off:** after going live, open **Admin -> Backup Now** (or `POST /api/admin/backup`) and confirm a `.dump` file appears in your configured `BACKUP_DIR` (e.g. `G:\My Drive\restaurant-pos-backups`, or `%APPDATA%\restaurant-pos-backups\` if `BACKUP_DIR` was omitted) with size `> 0`. Complete every item in [GO_LIVE_CHECKLIST.md](GO_LIVE_CHECKLIST.md) before handover.
+   - **Deployment day check & First-Day Sign-Off:** after going live, open **Admin -> Backup Now** (or `POST /api/admin/backup`) and confirm a `.dump` file appears in your configured `BACKUP_DIR` (e.g. `G:\My Drive\restaurant-pos-backups`, `C:\restaurant-pos-backups`, or `%APPDATA%\restaurant-pos-backups\` if `BACKUP_DIR` was omitted) with size `> 0`. Complete every item in [GO_LIVE_CHECKLIST.md](GO_LIVE_CHECKLIST.md) before handover.
 
 ---
 
-## 8. Troubleshooting
+## 8. Updating the Software Later & Rollback
 
-| Problem | What to check / fix |
-| --- | --- |
-| **Printer not printing** | 1. Check power, paper, and USB/LAN cable.<br>2. Open **Admin -> Print Jobs** (or `GET /api/print-jobs?status=failed`) to read `last_error`.<br>3. For cashier USB, check `Get-Printer` matches `CASHIER_PRINTER`. For kitchen LAN, run `ping 192.168.1.50` and test port `9100`.<br>4. Fix the issue and click **Retry** on the failed job. |
-| **`"db": "not connected"` on `/api/health`** | 1. Open **Services (`services.msc`)** and make sure `postgresql-x64-18` is **Running**.<br>2. Verify `DATABASE_URL` port and password in `backend\.env`. |
-| **Tablet/phone cannot open `http://<PC-IP>:4000/pos`** | 1. Confirm the PC and tablet are on the **same WiFi** and the Windows network profile is set to **Private** (not Public).<br>2. Run `ipconfig` on the PC to confirm `<PC-IP>` hasn't changed.<br>3. Re-check the Windows Firewall rule for TCP `4000`. |
-| **Order numbers (`order_no`)** | `order_no` starts at `1` every day (`Asia/Karachi` midnight) via `next_order_no(CURRENT_DATE)` and never repeats within the same day. |
-| **Where are logs & failed jobs?** | Request logs: `C:\restaurant-pos\backend\logs\YYYY-MM-DD.log`. Service logs (NSSM): `backend\logs\service-out.log` and `service-err.log`. Failed print jobs: `GET /api/print-jobs?status=failed`. |
+1. **Take a pre-update backup:** Click **Admin -> Backup Now** (or `POST /api/admin/backup`) and verify the new `.dump` file exists in `BACKUP_DIR`. Record the current commit hash (`git rev-parse HEAD`).
+2. **Stop the service:**
+   ```bat
+   C:\tools\nssm.exe stop KhanDeraPOS
+   ```
+3. **Pull updates, install dependencies, migrate DB, and rebuild frontend:**
+   ```powershell
+   # PowerShell (in C:\restaurant-pos)
+   git pull origin main
+   cd C:\restaurant-pos\backend; npm install; npm run migrate -- --status; npm run migrate
+   cd C:\restaurant-pos\frontend; npm install; Remove-Item Env:VITE_USE_MOCK -ErrorAction SilentlyContinue; npm run build
+   ```
+   ```bash
+   # bash
+   git pull origin main
+   (cd backend && npm install && npm run migrate -- --status && npm run migrate)
+   (cd frontend && npm install && unset VITE_USE_MOCK && npm run build)
+   ```
+4. **Restart the service and verify `/api/health`:**
+   ```bat
+   C:\tools\nssm.exe start KhanDeraPOS
+   ```
+5. **Rollback (if an update fails):**
+   - Stop `KhanDeraPOS`, check out the previous commit (`git checkout <PREVIOUS_HASH>`), restore the pre-update `.dump` using `--clean --if-exists` per [RESTORE.md](RESTORE.md), rebuild `frontend/`, and restart `KhanDeraPOS`.
+
+---
+
+## 9. Accounts, Password Reset & Troubleshooting
+
+- See [ROLES_AND_ACCOUNTS.md](ROLES_AND_ACCOUNTS.md) for admin vs cashier RBAC permissions, creating/disabling users, password resets, and physical-PC forgotten admin password recovery (`node scripts/reset-admin-password.js <username> <STRONG_PASSWORD>`).
+- See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) for symptom -> cause -> fix tables covering printing, login `429` lockouts, manual drawer behavior, backups, and log locations.
