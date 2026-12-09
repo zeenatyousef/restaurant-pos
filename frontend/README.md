@@ -16,7 +16,7 @@ Open http://localhost:5173/pos and http://localhost:5173/admin.
 To open it on a phone: connect the phone to the same WiFi and use the Network address Vite prints.
 
 ## Mock data
-- By default, `src/api/index.js` runs in mock mode (`VITE_USE_MOCK !== 'false'`), reading JSON files in `src/mock/` so screens work without a backend.
+- By default, `src/api/index.js` connects to the real backend (`/api/...`); mock mode (`src/mock/*.json`) is enabled only when `VITE_USE_MOCK=true`.
 - Always call the API through `src/api/index.js`.
 - Set `VITE_USE_MOCK=false` (in `.env` or environment before `npm run build` / `npm run dev`) to connect to the live backend (`/api/...`).
 
