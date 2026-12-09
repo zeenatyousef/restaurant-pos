@@ -4,14 +4,23 @@ Node.js 22 + Express + PostgreSQL. Serves the API on port 4000, prints the slips
 For installing on the restaurant PC, follow `docs/DEPLOYMENT.md`. For restoring a backup, see `docs/RESTORE.md`.
 
 ## Setup (development)
-1. Install Node.js LTS and PostgreSQL (both free).
+1. Install Node.js 22 LTS and PostgreSQL 18 (both free).
 2. Create the database and load the schema and starter menu in order:
    ```powershell
+   # PowerShell
+   $env:PGPASSWORD = "<STRONG_PASSWORD>"
+   createdb -U postgres restaurant_pos
+   psql -U postgres -d restaurant_pos -f ../docs/schema.sql
+   psql -U postgres -d restaurant_pos -f ../docs/seed_menu.sql
+   Remove-Item Env:PGPASSWORD
+   ```
+   ```bash
+   # bash (Git Bash / macOS / Linux)
    createdb -U postgres restaurant_pos
    psql -U postgres -d restaurant_pos -f ../docs/schema.sql
    psql -U postgres -d restaurant_pos -f ../docs/seed_menu.sql
    ```
-3. `cp .env.example .env` and fill in `DATABASE_URL` and `JWT_SECRET` (long random text, at least 32 characters). Never commit `.env`.
+3. Copy `.env.example` to `.env` (`Copy-Item .env.example .env` in PowerShell, `cp .env.example .env` in bash) and fill in `DATABASE_URL` and `JWT_SECRET` (long random text, at least 32 characters in production). Never commit `.env`.
 4. Install packages and apply all sorted SQL migrations (`001`–`013` from `docs/migrations/`, tracked in `schema_migrations`):
    ```powershell
    npm install
@@ -35,36 +44,48 @@ For installing on the restaurant PC, follow `docs/DEPLOYMENT.md`. For restoring 
    - `012_orders_cancelled_at.sql`
    - `013_payment_method_online.sql`
 5. Start the server: `npm run dev`
-6. Open http://localhost:4000/api/health. It should say `"db":"connected"`.
+6. Open `http://localhost:4000/api/health`. It should say `"db":"connected"`.
+
+## Production Rules (`NODE_ENV=production`)
+- `JWT_SECRET` **must** be set to a random string of **at least 32 characters** and must **not** equal `'dev-secret-change-me'`; otherwise `src/index.js` logs `FATAL` and refuses to start.
+- Keep `ALLOW_SIGNUP=false` in production so accounts are only created via CLI (`npm run create-user`) or by an admin inside `/admin`.
 
 ## Settings in `.env`
+All 21 environment variables read by `src/config.js`:
+
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `PORT` | `4000` | API HTTP port |
 | `NODE_ENV` | `development` | `development` or `production` (production refuses weak/default `JWT_SECRET`) |
-| `DATABASE_URL` | *(required)* | `postgres://USER:PASSWORD@HOST:PORT/DBNAME` |
+| `DATABASE_URL` | *(required)* | `postgres://<USER>:<STRONG_PASSWORD>@<HOST>:<PORT>/<DBNAME>` |
 | `JWT_SECRET` | `dev-secret-change-me` | Secret used to sign JWTs (`>= 32` chars and non-default in production) |
 | `ALLOW_SIGNUP` | `false` | Set `'true'` to allow public `POST /api/auth/signup`; keep `false` in production |
-| `PRINT_MODE` | `file` | `file` (slips saved in `print-output/`, no printer needed), `windows` or `network` |
-| `CASHIER_PRINT_MODE`, `KITCHEN_PRINT_MODE` | `""` | Optional per-printer override (`file`, `windows`, or `network`) |
-| `CASHIER_PRINTER` | `""` | Exact Windows printer name, used in `windows` mode (and Admin Settings fallback) |
-| `KITCHEN_PRINTER_IP`, `KITCHEN_PRINTER_PORT` | `""`, `9100` | Network printer IP and TCP port (`network` mode) |
-| `OPEN_DRAWER` | `false` | `'true'` kicks the cash drawer on cashier slips; `'false'` skips drawer kick |
-| `PG_BIN` | `C:\Program Files\PostgreSQL\18\bin` | Folder containing `pg_dump.exe` / `psql.exe` for backups |
-| `BACKUP_DIR` | `%APPDATA%\restaurant-pos-backups` | Daily backup output folder (last 30 dumps kept) |
+| `PRINT_MODE` | `file` | Default mode if per-printer override unset: `file`, `windows`, or `network` |
+| `CASHIER_PRINT_MODE` | `""` | Optional override for cashier slips (`file`, `windows`, or `network`) |
+| `KITCHEN_PRINT_MODE` | `""` | Optional override for kitchen slips (`file`, `windows`, or `network`) |
+| `CASHIER_PRINTER` | `""` | Exact Windows printer name for cashier (`windows` mode; Admin Settings fallback) |
+| `KITCHEN_PRINTER` | `""` | Exact Windows printer name for kitchen (`windows` mode; falls back to cashier printer if unset) |
+| `KITCHEN_PRINTER_IP` | `""` | Kitchen thermal printer IP (`network` mode; Admin Settings fallback; `.env.example` sets `192.168.1.50`) |
+| `KITCHEN_PRINTER_PORT` | `9100` | Kitchen network printer TCP port (`network` mode) |
+| `OPEN_DRAWER` | `false` | `'true'` kicks RJ11 cash drawer on **cashier** slips only (never kitchen slips) |
+| `DRAWER_PIN` | `0` | Cash drawer kick pin (`0` or `1`) in `ESC p <pin> <on> <off>` (invalid logs warning & uses `0`) |
+| `DRAWER_PULSE_ON` | `25` | Drawer kick ON pulse (`0`–`255`, invalid logs warning & uses `25`) |
+| `DRAWER_PULSE_OFF` | `250` | Drawer kick OFF pulse (`0`–`255`, invalid logs warning & uses `250`) |
+| `CUT_MODE` | `partial` | Paper cut mode: `partial`, `full`, or `none` (invalid logs warning & uses `partial`) |
+| `PRINTER_STATUS_CHECK` | `false` | `'true'` checks Windows spooler offline state before sending RAW bytes |
+| `PG_BIN` | `C:\Program Files\PostgreSQL\18\bin` | Folder containing `pg_dump` / `psql` executables for backups |
+| `BACKUP_DIR` | `%APPDATA%\restaurant-pos-backups` *(or `$HOME/restaurant-pos-backups`)* | Daily backup output folder (last 30 `.dump` files kept) |
 | `BACKUP_HOUR` | `3` | Hour of day (`0`–`23`) when automatic daily backup runs |
 
-The printer name and kitchen printer IP can also be set in the Admin Panel (Settings). Values saved there are used before `.env`.
-
-### Bixolon SRP-350plusIII & Drawer/Cut Options
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `KITCHEN_PRINTER` | `""` | Windows printer name for kitchen slips in `windows` mode (defaults to cashier printer if unset) |
-| `DRAWER_PIN` | `0` | Cash drawer kick pin (`0` or `1`) in `ESC p <pin> <on> <off>` |
-| `DRAWER_PULSE_ON` | `25` | Drawer kick ON pulse time (`0`–`255`) |
-| `DRAWER_PULSE_OFF` | `250` | Drawer kick OFF pulse time (`0`–`255`) |
-| `CUT_MODE` | `partial` | Paper cut mode (`partial`, `full`, or `none`) |
-| `PRINTER_STATUS_CHECK` | `false` | Set `'true'` to check Windows printer spooler offline state before sending RAW bytes |
+### Printing Modes & Bixolon SRP-350plusIII Setup
+- **Modes:**
+  - `file` — writes plain text + raw ESC/POS metadata into `backend/print-output/` (development/testing, no hardware required).
+  - `windows` — sends raw ESC/POS bytes via PowerShell (`src/printing/rawPrint.ps1`) to a Windows spooler printer name.
+  - `network` — opens a TCP socket (5s timeout) directly to `<KITCHEN_PRINTER_IP>:<KITCHEN_PRINTER_PORT>` (typically port `9100`).
+- **Single-printer vs dual-printer (Bixolon SRP-350plusIII, 80mm / 42 columns):**
+  - **Single printer:** Set `CASHIER_PRINT_MODE=windows`, `KITCHEN_PRINT_MODE=windows`, `CASHIER_PRINTER=<exact Bixolon Windows printer name>`, and leave `KITCHEN_PRINTER=` empty (and Admin Settings kitchen printer empty). `src/printing/printers.js` falls back to the cashier printer with a single startup warning `[printing] No kitchen printer configured...`.
+  - **Dual printers:** Either set `KITCHEN_PRINT_MODE=windows` with a second Windows printer name in `KITCHEN_PRINTER` (or Admin Settings `kitchen_printer_name`), **or** set `KITCHEN_PRINT_MODE=network` with `KITCHEN_PRINTER_IP` (or Admin Settings `kitchen_printer_ip`) and `KITCHEN_PRINTER_PORT=9100`.
+- Values saved in the Admin Panel **Settings** (`cashier_printer` when not left at the `CASHIER_PRINTER_WINDOWS_NAME` placeholder, `kitchen_printer_name`, and `kitchen_printer_ip`) take precedence over `.env`.
 
 ## How it works
 - `src/routes/`: all API endpoints (auth, menu, orders, printing, purchases, reports, settings, users, admin).
@@ -95,16 +116,16 @@ The printer name and kitchen printer IP can also be set in the Admin Panel (Sett
 | `npm test` | Run Node integration/unit tests (`backend/tests/*.test.js`) |
 | `npm run test:printing` | Run `bun:test` suites (`src/config.test.js`, `src/printing/**/*.test.js`) |
 | `npm run migrate` | Apply pending SQL migrations (`--status` to inspect) |
-| `scripts\start-prod.bat` | Start in production mode on the restaurant PC |
+| `scripts\start-prod.bat` | Start in production mode on Windows (bash/POSIX: `NODE_ENV=production node src/index.js`) |
 | `npm run create-user -- "Name" username password role` | Create a user (`admin` or `cashier`) |
 
 Both `npm test` and `npm run test:printing` must pass before merging. `bun` is optional on Windows (only needed to run the `bun:test` files directly): install via `powershell -c "irm bun.sh/install.ps1 | iex"` (or `npm install -g bun`).
 
 ## Create the first admin
-Run this once on the restaurant PC after setup:
+Run this once on the restaurant PC after setup (replace `<STRONG_PASSWORD>`):
 
-```
-npm run create-user -- "Zeenat" admin StrongPass123 admin
+```powershell
+npm run create-user -- "Zeenat" admin <STRONG_PASSWORD> admin
 ```
 
 The password must be at least 8 characters for every role. Usernames are not case-sensitive. After signing in, create a second admin and the cashier accounts from the Admin Panel's **Users** page so you have a backup admin.
@@ -112,11 +133,11 @@ The password must be at least 8 characters for every role. Usernames are not cas
 ## Forgot the admin password
 If the admin password is forgotten or all admin accounts are locked/deactivated, someone trusted with physical access to the restaurant PC can reset it locally:
 
-1. Open Command Prompt in `backend/` on the restaurant PC.
+1. Open Command Prompt / PowerShell / bash inside `backend/` on the restaurant PC.
 2. Make sure `.env` has `DATABASE_URL` and `npm install` has been run.
 3. Run:
-```
+   ```powershell
    node scripts/reset-admin-password.js <username> <new_password>
-```
+   ```
 4. The password must be at least 8 characters. The script updates the password, logs out old sessions and re-activates the account.
 5. **Security note:** run this only directly on the restaurant PC, never over the network.
