@@ -124,7 +124,10 @@ describe('CartPanel & OrderConfirmModal total / validation logic', () => {
       />
     );
 
-    expect(screen.getByLabelText(/Customer Name/i)).toHaveAttribute('placeholder', 'Optional');
+    expect(screen.getByLabelText(/Customer Name/i)).toHaveAttribute(
+      'placeholder',
+      'Optional (Roman Urdu / English)'
+    );
     await user.type(screen.getByLabelText(/Customer Phone/i), '0300');
     await user.type(screen.getByLabelText(/Delivery Address/i), 'Main St');
 
