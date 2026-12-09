@@ -17,7 +17,7 @@ Verified against `backend/src/routes/*.js`, `backend/src/middleware/auth.js`, an
 | Open, preview, close, and list register shifts | Yes | Yes | `GET/POST /api/shifts*` |
 | Change own password | Yes | Yes | `POST /api/auth/change-password` |
 | Manage categories, menu items, variants & deals | **No (`403`)** | Yes | `menu.js` (`POST/PUT/DELETE`) |
-| Sold-out toggle in UI | No UI control | Yes (`/admin`) | `AdminMenu` UI; *(API note: `PATCH /menu-items/:id/availability` permits `admin`/`cashier` while `PUT /deals/:id` requires `admin`)* |
+| Sold-out toggle (UI & API) | **No (`403`)** | Yes | `/admin` UI + `PATCH /menu-items/:id/availability` (`admin` only) + `PUT /deals/:id` (`admin` only) |
 | Suppliers, purchases, expenses (create & delete) | **No (`403`)** | Yes | `purchases.js` |
 | Sales, monthly, profit, cashier reports & CSV export | **No (`403`)** | Yes | `reports.js` |
 | Test printers (`cashier` / `kitchen`) | **No (`403`)** | Yes | `POST /api/printers/test` |
