@@ -32,9 +32,9 @@ async function getOpenShift(client) {
   return rows[0] || null;
 }
 
-// Aggregate orders created in the given shift plus paid orders cancelled during this shift.
+// Aggregate orders created in the given shift, paid orders cancelled, and Udhar recoveries collected during this shift.
 async function computeSummary(client, shift) {
-  const [{ rows: shiftOrders }, { rows: cancelledOrdersInShift }] = await Promise.all([
+  const [{ rows: shiftOrders }, { rows: cancelledOrdersInShift }, { rows: shiftPayments }] = await Promise.all([
     client.query(
       `SELECT id, status, payment_method, payment_status, total, discount
        FROM orders
@@ -58,11 +58,18 @@ async function computeSummary(client, shift) {
          )`,
       [shift.id, shift.opened_at, shift.closed_at || null]
     ),
+    client.query(
+      `SELECT id, amount, method, voided_at
+       FROM customer_payments
+       WHERE shift_id = $1`,
+      [shift.id]
+    ),
   ]);
 
   return calculateShiftZReport({
     shiftOrders,
     cancelledOrdersInShift,
+    shiftPayments,
     openingCash: shift.opening_cash,
   });
 }
@@ -84,6 +91,11 @@ router.get('/shifts/preview', requireAuthMw, requireRoleMw('admin', 'cashier'), 
           cash_sales_gross: summary.cashSalesGross,
           card_sales: summary.cardSales,
           online_sales: summary.onlineSales,
+          credit_sales: summary.creditSales,
+          credit_recoveries_cash: summary.creditRecoveriesCash,
+          credit_recoveries_card: summary.creditRecoveriesCard,
+          credit_recoveries_online: summary.creditRecoveriesOnline,
+          credit_recoveries_total: summary.creditRecoveriesTotal,
           refunds_total: summary.cashRefunds,
           cash_refunds: summary.cashRefunds,
           card_refunds: summary.cardRefunds,
@@ -170,6 +182,10 @@ router.post('/shifts/close', requireAuthMw, requireRoleMw('admin', 'cashier'), a
           sales_total: summary.salesTotal,
           cash_sales_gross: summary.cashSalesGross,
           online_sales: summary.onlineSales,
+          credit_sales: summary.creditSales,
+          credit_recoveries_cash: summary.creditRecoveriesCash,
+          credit_recoveries_card: summary.creditRecoveriesCard,
+          credit_recoveries_online: summary.creditRecoveriesOnline,
           cash_refunds: summary.cashRefunds,
           card_refunds: summary.cardRefunds,
           online_refunds: summary.onlineRefunds,
@@ -201,6 +217,11 @@ router.post('/shifts/close', requireAuthMw, requireRoleMw('admin', 'cashier'), a
           cash_sales_gross: summary.cashSalesGross,
           card_sales: shift.card_sales,
           online_sales: shift.online_sales,
+          credit_sales: summary.creditSales,
+          credit_recoveries_cash: summary.creditRecoveriesCash,
+          credit_recoveries_card: summary.creditRecoveriesCard,
+          credit_recoveries_online: summary.creditRecoveriesOnline,
+          credit_recoveries_total: summary.creditRecoveriesTotal,
           refunds_total: shift.refunds_total,
           cash_refunds: summary.cashRefunds,
           card_refunds: summary.cardRefunds,
@@ -221,6 +242,11 @@ router.post('/shifts/close', requireAuthMw, requireRoleMw('admin', 'cashier'), a
       shift: {
         ...shift,
         cash_sales_gross: summary.cashSalesGross,
+        credit_sales: summary.creditSales,
+        credit_recoveries_cash: summary.creditRecoveriesCash,
+        credit_recoveries_card: summary.creditRecoveriesCard,
+        credit_recoveries_online: summary.creditRecoveriesOnline,
+        credit_recoveries_total: summary.creditRecoveriesTotal,
         cash_refunds: summary.cashRefunds,
         card_refunds: summary.cardRefunds,
         online_refunds: summary.onlineRefunds,
@@ -283,6 +309,11 @@ router.get('/shifts', requireAuthMw, requireRoleMw('admin', 'cashier'), async (r
     const enriched = rows.map((row) => ({
       ...row,
       cash_sales_gross: row.summary?.cashSalesGross ?? row.cash_sales,
+      credit_sales: row.summary?.creditSales ?? 0,
+      credit_recoveries_cash: row.summary?.creditRecoveriesCash ?? 0,
+      credit_recoveries_card: row.summary?.creditRecoveriesCard ?? 0,
+      credit_recoveries_online: row.summary?.creditRecoveriesOnline ?? 0,
+      credit_recoveries_total: row.summary?.creditRecoveriesTotal ?? 0,
       cash_refunds: row.summary?.cashRefunds ?? row.refunds_total,
       card_refunds: row.summary?.cardRefunds ?? 0,
       online_refunds: row.summary?.onlineRefunds ?? 0,

@@ -9,6 +9,7 @@ import shifts from './shifts.js';
 import settings from './settings.js';
 import users from './users.js';
 import admin from './admin.js';
+import customers from './customers.js';
 
 const router = Router();
 router.use(auth);
@@ -21,5 +22,6 @@ router.use(shifts);
 router.use(settings);
 router.use(users);
 router.use(admin);
+router.use(customers);
 
 export default router;

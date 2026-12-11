@@ -8,18 +8,23 @@ Verified against `backend/src/routes/*.js`, `backend/src/middleware/auth.js`, an
 
 | Capability | Cashier | Admin | API / Code Reference |
 | --- | --- | --- | --- |
-| View menu & place orders | Yes | Yes | `GET /api/menu`, `POST /api/orders` |
+| View menu & place orders (cash/card/online/unpaid/`credit`) | Yes | Yes | `GET /api/menu`, `POST /api/orders` |
 | Mark order `completed` | Yes | Yes | `PATCH /api/orders/:id/status` |
 | Cancel an order (`cancelled`) | **No (`403`)** | Yes (`200`) | `orders.js` (`req.user.role !== 'admin'`) |
-| Mark an **unpaid** order as `paid` | Yes (`200`) | Yes (`200`) | `PATCH /api/orders/:id/payment` |
+| Mark an **unpaid** (non-credit) order as `paid` | Yes (`200`) | Yes (`200`) | `PATCH /api/orders/:id/payment` |
 | Edit paid order method or switch `paid <-> unpaid` | **No (`403`)** | Yes (`200`) | `PATCH /api/orders/:id/payment` |
+| List customers & view customer statement / balance | Yes (`200`) | Yes (`200`) | `GET /api/customers`, `GET /api/customers/:id` |
+| Record customer credit recovery payment (`cash`/`card`/`online`) | Yes (`201`) | Yes (`201`) | `POST /api/customers/:id/payments` |
+| Create a customer (`name` + `phone`; `credit_limit` is admin-only) | Yes (`201`, no limit) | Yes (`201`) | `POST /api/customers` |
+| Edit / deactivate customers & change `credit_limit` | **No (`403`)** | Yes (`200`) | `PATCH /api/customers/:id` |
+| Void customer payment (current open shift only) | **No (`403`)** | Yes (`200`) | `POST /api/customers/payments/:paymentId/void` |
 | Reprint slips & retry failed print jobs | Yes | Yes | `POST /api/orders/:id/reprint`, `POST /api/print-jobs/:id/retry` |
 | Open, preview, close, and list register shifts | Yes | Yes | `GET/POST /api/shifts*` |
 | Change own password | Yes | Yes | `POST /api/auth/change-password` |
 | Manage categories, menu items, variants & deals | **No (`403`)** | Yes | `menu.js` (`POST/PUT/DELETE`) |
 | Sold-out toggle (UI & API) | **No (`403`)** | Yes | `/admin` UI + `PATCH /menu-items/:id/availability` (`admin` only) + `PUT /deals/:id` (`admin` only) |
 | Suppliers, purchases, expenses (create & delete) | **No (`403`)** | Yes | `purchases.js` |
-| Sales, monthly, profit, cashier reports & CSV export | **No (`403`)** | Yes | `reports.js` |
+| Sales, monthly, profit, cashier, credit aging reports & CSV exports | **No (`403`)** | Yes | `reports.js` (`GET /api/reports/credit`, `type=credit_ledger`) |
 | Test printers (`cashier` / `kitchen`) | **No (`403`)** | Yes | `POST /api/printers/test` |
 | Read public non-sensitive flags (`allow_credit`) | Yes (`200`) | Yes (`200`) | `GET /api/settings/public` |
 | Restaurant settings (`GET/PUT /api/settings`, toggle `allow_credit`) | **No (`403`)** | Yes | `settings.js` |

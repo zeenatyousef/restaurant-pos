@@ -21,7 +21,7 @@ For installing on the restaurant PC, follow `docs/DEPLOYMENT.md`. For restoring 
    psql -U postgres -d restaurant_pos -f ../docs/seed_menu.sql
    ```
 3. Copy `.env.example` to `.env` (`Copy-Item .env.example .env` in PowerShell, `cp .env.example .env` in bash) and fill in `DATABASE_URL` and `JWT_SECRET` (long random text, at least 32 characters in production). Never commit `.env`.
-4. Install packages and apply all sorted SQL migrations (`001`–`014` from `docs/migrations/`, tracked in `schema_migrations`):
+4. Install packages and apply all sorted SQL migrations (`001`–`015` from `docs/migrations/`, tracked in `schema_migrations`):
    ```powershell
    npm install
    npm run migrate -- --status   # inspect applied vs pending migrations
@@ -44,6 +44,7 @@ For installing on the restaurant PC, follow `docs/DEPLOYMENT.md`. For restoring 
    - `012_orders_cancelled_at.sql`
    - `013_payment_method_online.sql`
    - `014_one_open_shift.sql`
+   - `015_customer_credit.sql`
 5. Start the server: `npm run dev`
 6. Open `http://localhost:4000/api/health`. It should say `"db":"connected"`.
 
@@ -102,17 +103,20 @@ All 21 environment variables read by `src/config.js`:
 - **Settings (`GET /api/settings`, `PUT /api/settings`, `GET /api/settings/public`):**
   - `allow_credit` (boolean, default `false` when missing in DB) toggles Udhar (`credit`) order creation on `POST /api/orders` (`400 "Udhar (credit) is turned off"` when `false`). `GET /api/settings/public` is readable by any authenticated user (`admin` or `cashier`) and exposes only `{ "allow_credit": true|false }`.
 - **Orders (`GET /api/orders`, `GET /api/orders/:id`, `POST /api/orders`, `PATCH /api/orders/:id/status|payment`):**
-  - Order objects include `serial_no`, `cancellation_reason`, `cancelled_at`, and `cancelled_shift_id`.
-  - Cancelling an order via `PATCH /api/orders/:id/status` keeps `payment_status` as `'paid'` (if already paid) and includes `was_paid` (`true`/`false`) in the response.
-  - `PATCH /api/orders/:id/payment` restricts cashiers to marking **unpaid** orders as `'paid'` (`403` on already-paid orders); admins can edit paid methods and switch `paid <-> unpaid`; `'refunded'` is rejected with `400` for everyone.
-  - Accepted payment methods (`POST /api/orders`, `PATCH /api/orders/:id/payment`, `GET /api/orders?payment_method=...`, and `GET /api/reports/export?type=sales&payment_method=...`): `cash`, `card`, `online` (plus `'unpaid'` filter on `GET /api/orders`). `amount_received` (`<= 10000000`) is stored only for paid `cash` orders (`card`, `online`, and `unpaid` store `null`).
-  - Input limits on `POST /api/orders`: `qty` integer `1..1000`, `notes` `<= 500` chars (order & item), `customer_name` `<= 120`, `delivery_address` `<= 300`, `table_no` `<= 20`.
+  - Order objects include `serial_no`, `customer_id`, `customer_name`, `cancellation_reason`, `cancelled_at`, and `cancelled_shift_id`.
+  - Cancelling an order via `PATCH /api/orders/:id/status` keeps `payment_status` as `'paid'` (if already paid) or `'unpaid'` (`credit` / unpaid) and includes `was_paid` (`true`/`false`) in the response.
+  - `PATCH /api/orders/:id/payment` restricts cashiers to marking **unpaid** non-credit orders as `'paid'` (`403` on already-paid orders); admins can edit paid non-credit methods and switch `paid <-> unpaid`; `'refunded'` is rejected with `400` for everyone; `'credit'` orders are rejected (`400 "Credit orders are settled through customer payments"`) and switching to `'credit'` returns `400`.
+  - Accepted payment methods: `POST /api/orders` allows `cash`, `card`, `online`, `credit` (or `null` -> unpaid); `PATCH /api/orders/:id/payment` allows `cash`, `card`, `online` (or `null`); `GET /api/orders?payment_method=...` and `GET /api/reports/export?type=sales&payment_method=...` allow `cash`, `card`, `online`, `credit` (plus `'unpaid'` on `GET /api/orders`). `amount_received` (`<= 10000000`) is stored only for paid `cash` orders (`card`, `online`, `credit`, and `unpaid` store `null`).
+  - Input limits on `POST /api/orders`: `qty` integer `1..1000`, `notes` `<= 500` chars (order & item), `customer_name` `<= 120`, `delivery_address` `<= 300`, `table_no` `<= 20`. `credit` orders require an active `customer_id` and enforce `credit_limit`.
+- **Customers & Udhar (`GET/POST /api/customers`, `PATCH /api/customers/:id`, `GET /api/customers/:id`, `POST /api/customers/:id/payments`, `POST /api/customers/payments/:paymentId/void`):**
+  - Staff (`admin` + `cashier`) can list/search customers with dynamically computed balances, view customer ledger statements, and record recoveries (`cash`/`card`/`online`, `amount <= balance`).
+  - Admin-only (`403` cashier): create/edit/deactivate customers, change `credit_limit`, and void payments belonging to the current open shift (`400 "Payment belongs to a closed shift"` otherwise).
 - **Print jobs (`print_jobs` / `POST /api/print-jobs/:id/retry`):**
   - Supports `status = 'cancelled'` (queued/failed `'order'` jobs become `'cancelled'` when an order is cancelled) and `job_type` (`'order'` | `'cancel'`). Retrying a `'cancelled'` job returns `400`.
 - **Shifts & Z-reports (`GET /api/shifts/preview`, `POST /api/shifts/open`, `POST /api/shifts/close`, `GET /api/shifts`):**
-  - Migration `014_one_open_shift.sql` enforces at most one open shift via partial unique index `uq_shifts_one_open` (concurrent open races return `400` `"A shift is already open"` cleanly, or auto-open recovers via savepoint). Shared register shifts return `cash_sales_gross` (`cashSalesGross`), `online_sales` (`onlineSales`), `cash_refunds` (`cashRefunds`), `card_refunds` (`cardRefunds`), `online_refunds` (`onlineRefunds`), `expected_cash` (`expectedCash`), and `variance`. Card and online refunds are tracked separately and never deducted from `expected_cash`.
-- **Reports (`GET /api/reports/monthly`, `GET /api/reports/purchase-items`):**
-  - `from` / `to` (`YYYY-MM-DD`, inclusive) filter day-accurately (max 366 days) and both accept `?month=YYYY-MM`; omitting params on `/reports/monthly` returns all months.
+  - Migration `014_one_open_shift.sql` enforces at most one open shift via partial unique index `uq_shifts_one_open` (concurrent open races return `400` `"A shift is already open"` cleanly, or auto-open recovers via savepoint). Shared register shifts return `cash_sales_gross` (`cashSalesGross`), `online_sales` (`onlineSales`), `credit_sales` (`creditSales`), `credit_recoveries_cash` (`creditRecoveriesCash`), `credit_recoveries_card` (`creditRecoveriesCard`), `credit_recoveries_online` (`creditRecoveriesOnline`), `credit_recoveries_total` (`creditRecoveriesTotal`), `cash_refunds` (`cashRefunds`), `card_refunds` (`cardRefunds`), `online_refunds` (`onlineRefunds`), `expected_cash` (`expectedCash`), and `variance`. Net `sales_total` (`salesTotal`) includes `credit_sales`, while `expected_cash = opening_cash + cash_sales_gross + credit_recoveries_cash - cash_refunds`. Card/online refunds and card/online credit recoveries are tracked separately and never modify `expected_cash`. Old closed shifts default missing credit fields to `0`.
+- **Reports (`GET /api/reports/monthly`, `/purchase-items`, `/credit`, `/export`):**
+  - `from` / `to` (`YYYY-MM-DD`, inclusive) filter day-accurately (max 366 days) and both accept `?month=YYYY-MM`; omitting params on `/reports/monthly` returns all months. `GET /api/reports/credit` (admin) returns outstanding Udhar balances (`balance > 0`, optional `?as_of=YYYY-MM-DD`), and `GET /api/reports/export?type=credit_ledger` (admin) exports the UTF-8 BOM CSV ledger.
 
 ## Scripts
 | Command | Use |

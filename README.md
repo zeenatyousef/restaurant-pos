@@ -81,7 +81,7 @@ Open `http://localhost:5173/pos` (cashier) or `http://localhost:5173/admin` (adm
 ### Backend (`backend/`)
 ```powershell
 cd backend
-npm test                # Node integration/unit tests (backend/tests/*.test.js, 20 tests)
+npm test                # Node integration/unit tests (backend/tests/*.test.js, 26 tests)
 npm run test:printing   # Printing & config tests via Bun (src/config.test.js, src/printing/**/*.test.js)
 ```
 (`bun` is optional on Windows; see [backend/README.md](backend/README.md) for install steps.)

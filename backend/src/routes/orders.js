@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { query, withTransaction } from '../db.js';
 import { getOrCreateOpenShift } from '../utils/shifts.js';
+import { getCustomerBalanceSummary } from '../utils/customers.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { wakePrintWorker } from '../printing/worker.js';
 import { loadFullOrder, loadFullOrders } from '../services/orders.js';
@@ -19,7 +20,8 @@ import {
 
 const VALID_ORDER_TYPES = ['dine_in', 'takeaway', 'delivery'];
 const VALID_ORDER_STATUSES = ['placed', 'completed', 'cancelled'];
-const VALID_PAYMENT_METHODS = ['cash', 'card', 'online'];
+const VALID_PAYMENT_METHODS = ['cash', 'card', 'online', 'credit'];
+const PATCH_PAYMENT_METHODS = ['cash', 'card', 'online'];
 const VALID_PAYMENT_STATUSES = ['paid', 'unpaid', 'refunded'];
 const PATCH_PAYMENT_STATUSES = ['paid', 'unpaid'];
 
@@ -55,6 +57,7 @@ function validateOrderRequest(body) {
   const {
     order_type,
     table_no = null,
+    customer_id = null,
     customer_name = null,
     customer_phone = null,
     delivery_address = null,
@@ -92,12 +95,19 @@ function validateOrderRequest(body) {
 
   const normalizedPaymentMethod =
     payment_method === undefined || payment_method === '' ? null : payment_method;
-  if (
-    normalizedPaymentMethod !== null &&
-    normalizedPaymentMethod !== 'credit' &&
-    !VALID_PAYMENT_METHODS.includes(normalizedPaymentMethod)
-  ) {
-    return { error: 'payment_method must be one of: cash, card, online, or null' };
+  if (normalizedPaymentMethod !== null && !VALID_PAYMENT_METHODS.includes(normalizedPaymentMethod)) {
+    return { error: 'payment_method must be one of: cash, card, online, credit, or null' };
+  }
+
+  let normalizedCustomerId = null;
+  if (normalizedPaymentMethod === 'credit') {
+    const cid = Number(customer_id);
+    if (!Number.isInteger(cid) || cid <= 0) {
+      return { error: 'customer_id is required for credit orders' };
+    }
+    normalizedCustomerId = cid;
+  } else if (customer_id !== undefined && customer_id !== null && customer_id !== '') {
+    return { error: 'customer_id is only allowed for credit orders' };
   }
 
   let parsedAmountReceived;
@@ -161,6 +171,7 @@ function validateOrderRequest(body) {
     data: {
       order_type,
       table_no: tableNoRes.value,
+      customer_id: normalizedCustomerId,
       customer_name: customerNameRes.value,
       customer_phone: typeof customer_phone === 'string' && customer_phone.trim() ? customer_phone.trim() : null,
       delivery_address: deliveryAddressRes.value,
@@ -205,6 +216,7 @@ export function createOrdersRouter({
   queryFn = query,
   withTransactionFn = withTransaction,
   getOrCreateOpenShiftFn = getOrCreateOpenShift,
+  getCustomerBalanceSummaryFn = getCustomerBalanceSummary,
   requireAuthMw = requireAuth,
   requireRoleMw = requireRole,
   wakePrintWorkerFn = wakePrintWorker,
@@ -310,11 +322,42 @@ router.post('/orders', requireAuthMw, requireRoleMw('admin', 'cashier'), async (
       const deliveryCharge = data.order_type === 'delivery' ? roundMoney(deliveryChargeRate) : 0;
       const total = roundMoney(taxable + taxAmount + serviceCharge + deliveryCharge);
 
+      let creditCustomer = null;
+      let creditBalanceBefore = 0;
+      if (data.payment_method === 'credit') {
+        const { rows: custRows } = await client.query(
+          `SELECT id, name, phone, credit_limit, is_active
+           FROM customers
+           WHERE id = $1
+           FOR UPDATE`,
+          [data.customer_id]
+        );
+        if (custRows.length === 0) {
+          throw new HttpError(400, 'Customer not found');
+        }
+        creditCustomer = custRows[0];
+        if (!creditCustomer.is_active) {
+          throw new HttpError(400, 'Customer account is inactive');
+        }
+
+        const balSummary = await getCustomerBalanceSummaryFn(client, creditCustomer.id);
+        creditBalanceBefore = balSummary.balance;
+        const creditLimit =
+          creditCustomer.credit_limit === null ? null : toNumber(creditCustomer.credit_limit);
+        if (creditLimit !== null && creditLimit > 0 && roundMoney(creditBalanceBefore + total) > creditLimit) {
+          throw new HttpError(
+            400,
+            `Credit limit exceeded for ${creditCustomer.name} (limit: Rs ${creditLimit}, balance: Rs ${creditBalanceBefore}, order total: Rs ${total})`
+          );
+        }
+      }
+
       const { rows: counterRows } = await client.query(
         'SELECT next_order_no(CURRENT_DATE) AS order_no'
       );
       const orderNo = counterRows[0].order_no;
-      const paymentStatus = data.payment_method ? 'paid' : 'unpaid';
+      const paymentStatus =
+        data.payment_method && data.payment_method !== 'credit' ? 'paid' : 'unpaid';
       const amountReceived = resolveAmountReceived(
         data.amount_received,
         data.payment_method,
@@ -327,22 +370,23 @@ router.post('/orders', requireAuthMw, requireRoleMw('admin', 'cashier'), async (
 
       const { rows: orderRows } = await client.query(
         `INSERT INTO orders (
-           order_date, order_no, order_type, table_no, customer_name, customer_phone,
+           order_date, order_no, order_type, table_no, customer_id, customer_name, customer_phone,
            delivery_address, subtotal, discount, tax_percent, tax_amount, service_charge,
            delivery_charge, total, payment_method, payment_status, notes, created_by,
            amount_received, shift_id
          )
          VALUES (
-           CURRENT_DATE, $1, $2, $3, $4, $5,
-           $6, $7, $8, $9, $10, $11,
-           $12, $13, $14, $15, $16, $17,
-           $18, $19
+           CURRENT_DATE, $1, $2, $3, $4, $5, $6,
+           $7, $8, $9, $10, $11, $12,
+           $13, $14, $15, $16, $17, $18,
+           $19, $20
          )
          RETURNING id`,
         [
           orderNo,
           data.order_type,
           data.table_no,
+          data.customer_id,
           data.customer_name,
           data.customer_phone,
           data.delivery_address,
@@ -389,6 +433,23 @@ router.post('/orders', requireAuthMw, requireRoleMw('admin', 'cashier'), async (
          VALUES ($1, 'cashier', 'pending'), ($1, 'kitchen', 'pending')`,
         [orderId]
       );
+
+      if (data.payment_method === 'credit' && creditCustomer) {
+        await writeAuditLogFn(client, {
+          userId: req.user.id,
+          action: 'order.credit',
+          entity: 'orders',
+          entityId: orderId,
+          details: {
+            order_no: orderNo,
+            customer_id: creditCustomer.id,
+            customer_name: creditCustomer.name,
+            total,
+            balance_before: creditBalanceBefore,
+            balance_after: roundMoney(creditBalanceBefore + total),
+          },
+        });
+      }
 
       return loadFullOrderFn(client, orderId);
     });
@@ -465,7 +526,7 @@ router.get('/orders', requireAuthMw, requireRoleMw('admin', 'cashier'), async (r
       } else if (VALID_PAYMENT_METHODS.includes(rawMethod)) {
         filterPaymentMethod = rawMethod;
       } else {
-        throw new HttpError(400, 'payment_method must be one of: cash, card, online, unpaid');
+        throw new HttpError(400, 'payment_method must be one of: cash, card, online, credit, unpaid');
       }
     }
 
@@ -667,7 +728,10 @@ router.patch('/orders/:id/payment', requireAuthMw, requireRoleMw('admin', 'cashi
     let nextMethodInput;
     if (payment_method !== undefined) {
       nextMethodInput = payment_method === '' ? null : payment_method;
-      if (nextMethodInput !== null && !VALID_PAYMENT_METHODS.includes(nextMethodInput)) {
+      if (nextMethodInput === 'credit') {
+        throw new HttpError(400, 'Cannot switch an order to credit through this endpoint');
+      }
+      if (nextMethodInput !== null && !PATCH_PAYMENT_METHODS.includes(nextMethodInput)) {
         throw new HttpError(400, 'payment_method must be one of: cash, card, online, or null');
       }
     }
@@ -689,6 +753,9 @@ router.patch('/orders/:id/payment', requireAuthMw, requireRoleMw('admin', 'cashi
 
       if (existing.status === 'cancelled') {
         throw new HttpError(400, 'Cannot change payment of a cancelled order');
+      }
+      if (existing.payment_method === 'credit') {
+        throw new HttpError(400, 'Credit orders are settled through customer payments');
       }
 
       const nextMethod = payment_method !== undefined ? nextMethodInput : existing.payment_method;
