@@ -11,7 +11,7 @@ Designed to run locally on a single Windows PC using free, open-source software 
 | --- | --- | --- |
 | `backend/` | Express API, PostgreSQL queries, print worker, daily `pg_dump` backup scheduler ([backend/README.md](backend/README.md)) | Mehak |
 | `frontend/` | React + Vite + Tailwind app (`/pos` cashier & `/admin` panel) ([frontend/README.md](frontend/README.md)) | Rabia (`/pos`), Zeenat (`/admin`) |
-| `docs/` | Schema (`schema.sql`), starter menu (`seed_menu.sql`), migrations `001`–`014`, [DEPLOYMENT](docs/DEPLOYMENT.md), [RESTORE](docs/RESTORE.md), [GO_LIVE_CHECKLIST](docs/GO_LIVE_CHECKLIST.md), [BUSINESS_RULES](docs/BUSINESS_RULES.md), [ROLES_AND_ACCOUNTS](docs/ROLES_AND_ACCOUNTS.md), [TROUBLESHOOTING](docs/TROUBLESHOOTING.md), [QA_SUMMARY](docs/QA_SUMMARY.md) | Mehak |
+| `docs/` | Schema (`schema.sql`), starter menu (`seed_menu.sql`), migrations (`docs/migrations/`), [DEPLOYMENT](docs/DEPLOYMENT.md), [RESTORE](docs/RESTORE.md), [GO_LIVE_CHECKLIST](docs/GO_LIVE_CHECKLIST.md), [BUSINESS_RULES](docs/BUSINESS_RULES.md), [ROLES_AND_ACCOUNTS](docs/ROLES_AND_ACCOUNTS.md), [TROUBLESHOOTING](docs/TROUBLESHOOTING.md), [QA_SUMMARY](docs/QA_SUMMARY.md) | Mehak |
 
 ---
 
@@ -51,7 +51,7 @@ Follow this exact setup order (`createdb` -> `schema.sql` -> `seed_menu.sql` -> 
    psql -U postgres -d restaurant_pos -f docs/schema.sql
    psql -U postgres -d restaurant_pos -f docs/seed_menu.sql
    ```
-2. Configure environment, install dependencies, apply migrations (`001`–`014`), and start the API (see [backend/README.md](backend/README.md)):
+2. Configure environment, install dependencies, apply migrations (`docs/migrations/`), and start the API (see [backend/README.md](backend/README.md)):
    ```powershell
    cd backend
    Copy-Item .env.example .env   # bash: cp .env.example .env

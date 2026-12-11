@@ -96,5 +96,5 @@ unset PGPASSWORD
 
 ## 4. Start the POS Server
 1. Confirm `backend\.env` points `DATABASE_URL` to the restored `restaurant_pos` database.
-2. Inside `backend/`, run `npm run migrate -- --status` to confirm all 14 migrations are applied (`0 pending`).
+2. Inside `backend/`, run `npm run migrate -- --status` to confirm all migrations are applied (`0 pending`).
 3. Start the backend (`npm start`, `scripts\start-prod.bat`, or `C:\tools\nssm.exe start KhanDeraPOS`) and open `http://localhost:4000/api/health` to confirm `"ok": true, "db": "connected"`.
