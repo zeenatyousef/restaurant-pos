@@ -5,7 +5,7 @@ Complete every item below on the restaurant Windows PC before handover. See [DEP
 ---
 
 ## 1. Clean Database, Accounts & Production Env
-- [ ] **Clean go-live DB (zero test data):** created `restaurant_pos` and ran `docs/schema.sql` -> `docs/seed_menu.sql` -> `cd backend && npm run migrate`. Confirm `npm run migrate -- --status` shows **14 recorded, 0 pending**, and `orders`, `shifts`, `purchases`, and `expenses` have `0` test rows.
+- [ ] **Clean go-live DB (zero test data):** created `restaurant_pos` and ran `docs/schema.sql` -> `docs/seed_menu.sql` -> `cd backend && npm run migrate`. Confirm `npm run migrate -- --status` shows **all migrations recorded, 0 pending**, and `orders`, `shifts`, `purchases`, and `expenses` have `0` test rows.
 - [ ] **Real user accounts created:** created primary **admin**, backup **admin**, and **cashier** accounts via `npm run create-user` (or **Admin -> Users**), all with strong passwords (`>= 8` characters). No temporary test passwords remain.
 - [ ] **Production security settings:** `backend/.env` has `NODE_ENV=production`, `ALLOW_SIGNUP=false`, and a random `JWT_SECRET` of at least 32 characters (`POST /api/auth/signup` returns `403` even from `127.0.0.1`).
 - [ ] **Real backend frontend build:** `frontend/dist/index.html` was built with `VITE_USE_MOCK` unset or `'false'` (never `'true'`), and `http://localhost:4000/api/health` returns `"ok": true, "db": "connected"`.
