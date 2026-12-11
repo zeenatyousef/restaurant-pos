@@ -28,11 +28,12 @@ function shouldCountAsRefund(order, countCancelledPaidAsRefund) {
  * - cashRefunds: paid/refunded cash orders cancelled during THIS shift (cross-shift safe).
  * - cardRefunds: paid/refunded card orders cancelled during THIS shift (tracked for card machine, NOT subtracted from drawer).
  * - onlineRefunds: paid/refunded online orders cancelled during THIS shift (tracked separately, NOT subtracted from drawer).
- * - expectedCash: openingCash + cashSalesGross - cashRefunds.
+ * - expectedCash: openingCash + cashSalesGross + creditRecoveriesCash - cashRefunds.
  */
 export function calculateShiftZReport({
   shiftOrders = [],
   cancelledOrdersInShift = [],
+  shiftPayments = [],
   openingCash = 0,
   countCancelledPaidAsRefund = COUNT_CANCELLED_PAID_AS_REFUND,
 }) {
@@ -41,6 +42,7 @@ export function calculateShiftZReport({
   let cashSalesNet = 0;
   let cardSales = 0;
   let onlineSales = 0;
+  let creditSales = 0;
   let discountsTotal = 0;
   let ordersCount = 0;
   let cancelledCount = 0;
@@ -65,7 +67,9 @@ export function calculateShiftZReport({
     salesTotal += total;
     discountsTotal += discount;
 
-    if (o.payment_status === 'paid') {
+    if (o.payment_method === 'credit') {
+      creditSales += total;
+    } else if (o.payment_status === 'paid') {
       if (o.payment_method === 'cash') {
         cashSalesGross += total;
         cashSalesNet += total;
@@ -93,13 +97,32 @@ export function calculateShiftZReport({
     }
   }
 
+  let creditRecoveriesCash = 0;
+  let creditRecoveriesCard = 0;
+  let creditRecoveriesOnline = 0;
+
+  for (const p of shiftPayments) {
+    if (p.voided_at) continue;
+    const amount = toNumber(p.amount) || 0;
+    if (p.method === 'cash') {
+      creditRecoveriesCash += amount;
+    } else if (p.method === 'card') {
+      creditRecoveriesCard += amount;
+    } else if (p.method === 'online') {
+      creditRecoveriesOnline += amount;
+    }
+  }
+
   const roundedOpeningCash = roundMoney(toNumber(openingCash) || 0);
   const roundedCashSalesGross = roundMoney(cashSalesGross);
   const roundedCashRefunds = roundMoney(cashRefunds);
   const roundedCardRefunds = roundMoney(cardRefunds);
   const roundedOnlineRefunds = roundMoney(onlineRefunds);
+  const roundedCreditRecoveriesCash = roundMoney(creditRecoveriesCash);
+  const roundedCreditRecoveriesCard = roundMoney(creditRecoveriesCard);
+  const roundedCreditRecoveriesOnline = roundMoney(creditRecoveriesOnline);
   const expectedCash = roundMoney(
-    roundedOpeningCash + roundedCashSalesGross - roundedCashRefunds
+    roundedOpeningCash + roundedCashSalesGross + roundedCreditRecoveriesCash - roundedCashRefunds
   );
 
   return {
@@ -109,6 +132,13 @@ export function calculateShiftZReport({
     cashSales: roundedCashSalesGross,
     cardSales: roundMoney(cardSales),
     onlineSales: roundMoney(onlineSales),
+    creditSales: roundMoney(creditSales),
+    creditRecoveriesCash: roundedCreditRecoveriesCash,
+    creditRecoveriesCard: roundedCreditRecoveriesCard,
+    creditRecoveriesOnline: roundedCreditRecoveriesOnline,
+    creditRecoveriesTotal: roundMoney(
+      roundedCreditRecoveriesCash + roundedCreditRecoveriesCard + roundedCreditRecoveriesOnline
+    ),
     cashRefunds: roundedCashRefunds,
     cardRefunds: roundedCardRefunds,
     onlineRefunds: roundedOnlineRefunds,
