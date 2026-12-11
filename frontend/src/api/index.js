@@ -335,7 +335,14 @@ function mockCreateOrder(payload) {
 
   const subtotal = resolvedItems.reduce((sum, item) => sum + item.line_total, 0);
   const discount = Math.max(0, Number(payload.discount) || 0);
-  const total = Math.max(0, subtotal - discount);
+  const taxable = Math.max(0, subtotal - discount);
+  const taxPercent = Math.max(0, Number(mockSettings.tax_percent) || 0);
+  const servicePercent = Math.max(0, Number(mockSettings.service_charge_percent) || 0);
+  const deliveryRate = Math.max(0, Number(mockSettings.delivery_charge) || 0);
+  const taxAmount = Math.round((taxable * taxPercent) / 100 * 100) / 100;
+  const serviceCharge = Math.round((taxable * servicePercent) / 100 * 100) / 100;
+  const deliveryCharge = payload.order_type === 'delivery' ? deliveryRate : 0;
+  const total = Math.round((taxable + taxAmount + serviceCharge + deliveryCharge) * 100) / 100;
 
   const created = {
     id: nextId,
@@ -351,10 +358,10 @@ function mockCreateOrder(payload) {
     status: 'placed',
     subtotal,
     discount,
-    tax_percent: 0,
-    tax_amount: 0,
-    service_charge: 0,
-    delivery_charge: 0,
+    tax_percent: taxPercent,
+    tax_amount: taxAmount,
+    service_charge: serviceCharge,
+    delivery_charge: deliveryCharge,
     total,
     amount_received:
       payload.amount_received === undefined ? null : Number(payload.amount_received),
