@@ -33,6 +33,16 @@ export function buildZReport(shift = {}, settings = {}) {
   lines.push(lrLine('  Cash Sales (gross)', formatMoney(shift.cash_sales_gross ?? shift.cash_sales)));
   lines.push(lrLine('  Card Sales', formatMoney(shift.card_sales)));
   lines.push(lrLine('  Online Sales', formatMoney(shift.online_sales ?? 0)));
+  const creditSales = Number(shift.credit_sales ?? 0);
+  const recCash = Number(shift.credit_recoveries_cash ?? 0);
+  const recCard = Number(shift.credit_recoveries_card ?? 0);
+  const recOnline = Number(shift.credit_recoveries_online ?? 0);
+  if (creditSales > 0 || recCash > 0 || recCard > 0 || recOnline > 0) {
+    lines.push(lrLine('  Credit Sales (Udhar)', formatMoney(creditSales)));
+    lines.push(lrLine('Credit Recov. (Cash)', formatMoney(recCash)));
+    lines.push(lrLine('Credit Recov. (Card)', formatMoney(recCard)));
+    lines.push(lrLine('Credit Recov. (Online)', formatMoney(recOnline)));
+  }
   lines.push(lrLine('Cash Refunds (drawer)', `-${formatMoney(shift.cash_refunds ?? shift.refunds_total)}`));
   lines.push(lrLine('Card Refunds (card)', formatMoney(shift.card_refunds ?? 0)));
   lines.push(lrLine('Online Refunds (online)', formatMoney(shift.online_refunds ?? 0)));
