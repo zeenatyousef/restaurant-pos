@@ -12,6 +12,8 @@ describe('buildConfig printing options', () => {
       expect(cfg.drawerPulseOn).toBe(25);
       expect(cfg.drawerPulseOff).toBe(250);
       expect(cfg.cutMode).toBe('partial');
+      expect(cfg.cutFeedLines).toBe(0);
+      expect(cfg.printWidthDots).toBe(null);
       expect(cfg.printerStatusCheck).toBe(false);
       expect(warnSpy).not.toHaveBeenCalled();
     } finally {
@@ -29,6 +31,8 @@ describe('buildConfig printing options', () => {
         DRAWER_PULSE_ON: '50',
         DRAWER_PULSE_OFF: '200',
         CUT_MODE: 'FULL',
+        CUT_FEED_LINES: '2',
+        PRINT_WIDTH_DOTS: '576',
         PRINTER_STATUS_CHECK: 'true',
       });
       expect(cfg.kitchenPrinter).toBe('BIXOLON Kitchen');
@@ -37,6 +41,8 @@ describe('buildConfig printing options', () => {
       expect(cfg.drawerPulseOn).toBe(50);
       expect(cfg.drawerPulseOff).toBe(200);
       expect(cfg.cutMode).toBe('full');
+      expect(cfg.cutFeedLines).toBe(2);
+      expect(cfg.printWidthDots).toBe(576);
       expect(cfg.printerStatusCheck).toBe(true);
       expect(warnSpy).not.toHaveBeenCalled();
 

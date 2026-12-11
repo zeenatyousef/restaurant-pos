@@ -11,7 +11,7 @@ const CMD_ALIGN_CENTER = Buffer.from([ESC, 0x61, 0x01]); // ESC a 1 (center alig
 const CMD_DOUBLE_HEIGHT_ON = Buffer.from([GS, 0x21, 0x01]); // GS ! 0x01 (1x width, 2x height)
 const CMD_DOUBLE_ON = Buffer.from([GS, 0x21, 0x11]); // GS ! 0x11 (2x width & height)
 const CMD_DOUBLE_OFF = Buffer.from([GS, 0x21, 0x00]); // GS ! 0x00 (normal size)
-const CMD_FEED_4 = Buffer.from('\n\n\n\n', 'ascii');
+const CMD_LEFT_MARGIN_ZERO = Buffer.from([GS, 0x4c, 0x00, 0x00]); // GS L 0 0
 const CMD_PARTIAL_CUT = Buffer.from([GS, 0x56, 66, 0]); // GS V 66 0
 const CMD_FULL_CUT = Buffer.from([GS, 0x56, 65, 0]); // GS V 65 0
 
@@ -19,6 +19,8 @@ const DEFAULT_DRAWER_PIN = 0;
 const DEFAULT_DRAWER_PULSE_ON = 25;
 const DEFAULT_DRAWER_PULSE_OFF = 250;
 const DEFAULT_CUT_MODE = 'partial';
+const DEFAULT_CUT_FEED_LINES = 0;
+const NONE_CUT_MIN_FEED_LINES = 3;
 
 function resolveEscPosOptions({
   openDrawer = false,
@@ -26,6 +28,8 @@ function resolveEscPosOptions({
   drawerPulseOn,
   drawerPulseOff,
   cutMode,
+  cutFeedLines,
+  printWidthDots,
 } = {}) {
   const warnings = [];
 
@@ -69,6 +73,26 @@ function resolveEscPosOptions({
     }
   }
 
+  let resolvedCutFeedLines = DEFAULT_CUT_FEED_LINES;
+  if (cutFeedLines !== undefined && cutFeedLines !== null && cutFeedLines !== '') {
+    const n = typeof cutFeedLines === 'boolean' ? NaN : Number(cutFeedLines);
+    if (Number.isInteger(n) && n >= 0 && n <= 10) {
+      resolvedCutFeedLines = n;
+    } else {
+      warnings.push(`cutFeedLines=${cutFeedLines}->${DEFAULT_CUT_FEED_LINES}`);
+    }
+  }
+
+  let resolvedPrintWidthDots = null;
+  if (printWidthDots !== undefined && printWidthDots !== null && printWidthDots !== '') {
+    const n = typeof printWidthDots === 'boolean' ? NaN : Number(printWidthDots);
+    if (Number.isInteger(n) && n >= 200 && n <= 832) {
+      resolvedPrintWidthDots = n;
+    } else {
+      warnings.push(`printWidthDots=${printWidthDots}->unset`);
+    }
+  }
+
   if (warnings.length > 0) {
     console.warn(`[escpos] Invalid printer options (${warnings.join(', ')}); using defaults`);
   }
@@ -79,6 +103,8 @@ function resolveEscPosOptions({
     drawerPulseOn: pulseOn,
     drawerPulseOff: pulseOff,
     cutMode: resolvedCut,
+    cutFeedLines: resolvedCutFeedLines,
+    printWidthDots: resolvedPrintWidthDots,
   };
 }
 
@@ -102,6 +128,11 @@ export function buildEscPosBuffer(lines, options = {}) {
   const opts = resolveEscPosOptions(options);
   const lineStyles = Array.isArray(options.lineStyles) ? options.lineStyles : null;
   const chunks = [CMD_INIT];
+  if (opts.printWidthDots !== null) {
+    const nL = opts.printWidthDots & 0xff;
+    const nH = (opts.printWidthDots >> 8) & 0xff;
+    chunks.push(CMD_LEFT_MARGIN_ZERO, Buffer.from([GS, 0x57, nL, nH]));
+  }
   const nl = Buffer.from([0x0a]);
 
   for (let i = 0; i < lines.length; i += 1) {
@@ -134,7 +165,12 @@ export function buildEscPosBuffer(lines, options = {}) {
     }
   }
 
-  chunks.push(CMD_FEED_4);
+  const feedLines = opts.cutMode === 'none'
+    ? Math.max(NONE_CUT_MIN_FEED_LINES, opts.cutFeedLines)
+    : opts.cutFeedLines;
+  if (feedLines > 0) {
+    chunks.push(Buffer.from('\n'.repeat(feedLines), 'ascii'));
+  }
   if (opts.cutMode === 'partial') {
     chunks.push(CMD_PARTIAL_CUT);
   } else if (opts.cutMode === 'full') {

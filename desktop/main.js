@@ -163,6 +163,8 @@ function loadTemplateEnv() {
     KITCHEN_PRINTER_IP: tpl.KITCHEN_PRINTER_IP ?? '',
     KITCHEN_PRINTER_PORT: tpl.KITCHEN_PRINTER_PORT || '9100',
     OPEN_DRAWER: tpl.OPEN_DRAWER || 'false',
+    CUT_FEED_LINES: tpl.CUT_FEED_LINES ?? '0',
+    PRINT_WIDTH_DOTS: tpl.PRINT_WIDTH_DOTS ?? '',
     PG_BIN: tpl.PG_BIN && fs.existsSync(tpl.PG_BIN) ? tpl.PG_BIN : detectPgBin(),
     BACKUP_DIR: backupDir,
     BACKUP_HOUR: tpl.BACKUP_HOUR || '3',
