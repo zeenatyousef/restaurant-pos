@@ -110,7 +110,12 @@ test('allow_credit setting defaults false, validates boolean, exposes /settings/
     });
     assert.equal(pubDefault.status, 200);
     const pubDefaultBody = await pubDefault.json();
-    assert.deepEqual(pubDefaultBody, { allow_credit: false });
+    assert.deepEqual(pubDefaultBody, {
+      allow_credit: false,
+      tax_percent: 0,
+      service_charge_percent: 0,
+      delivery_charge: 0,
+    });
 
     const adminGetDefault = await fetch(`${baseUrl}/api/settings`, {
       headers: { Authorization: `Bearer ${adminToken}` },
@@ -173,7 +178,50 @@ test('allow_credit setting defaults false, validates boolean, exposes /settings/
       headers: { Authorization: `Bearer ${adminToken}` },
     });
     assert.equal(pubOn.status, 200);
-    assert.deepEqual(await pubOn.json(), { allow_credit: true });
+    assert.deepEqual(await pubOn.json(), {
+      allow_credit: true,
+      tax_percent: 0,
+      service_charge_percent: 0,
+      delivery_charge: 0,
+    });
+
+    // 6b. Admin updates tax/service/delivery -> reflected as numbers on /settings/public
+    const putRates = await fetch(`${baseUrl}/api/settings`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        tax_percent: 5,
+        service_charge_percent: 10,
+        delivery_charge: 150,
+      }),
+    });
+    assert.equal(putRates.status, 200);
+
+    const pubRates = await fetch(`${baseUrl}/api/settings/public`, {
+      headers: { Authorization: `Bearer ${cashierToken}` },
+    });
+    assert.equal(pubRates.status, 200);
+    assert.deepEqual(await pubRates.json(), {
+      allow_credit: true,
+      tax_percent: 5,
+      service_charge_percent: 10,
+      delivery_charge: 150,
+    });
+
+    // 6c. Garbage/negative/missing values in DB fall back to 0 on /settings/public
+    settingsMap.tax_percent = 'abc';
+    settingsMap.service_charge_percent = '-5';
+    settingsMap.delivery_charge = '';
+    const pubGarbage = await fetch(`${baseUrl}/api/settings/public`, {
+      headers: { Authorization: `Bearer ${cashierToken}` },
+    });
+    assert.equal(pubGarbage.status, 200);
+    assert.deepEqual(await pubGarbage.json(), {
+      allow_credit: true,
+      tax_percent: 0,
+      service_charge_percent: 0,
+      delivery_charge: 0,
+    });
 
     // 7. Admin disables allow_credit: false -> 200
     const putOff = await fetch(`${baseUrl}/api/settings`, {

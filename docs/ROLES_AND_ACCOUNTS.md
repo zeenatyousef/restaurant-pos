@@ -26,7 +26,7 @@ Verified against `backend/src/routes/*.js`, `backend/src/middleware/auth.js`, an
 | Suppliers, purchases, expenses (create & delete) | **No (`403`)** | Yes | `purchases.js` |
 | Sales, monthly, profit, cashier, credit aging reports & CSV exports | **No (`403`)** | Yes | `reports.js` (`GET /api/reports/credit`, `type=credit_ledger`) |
 | Test printers (`cashier` / `kitchen`) | **No (`403`)** | Yes | `POST /api/printers/test` |
-| Read public non-sensitive flags (`allow_credit`) | Yes (`200`) | Yes (`200`) | `GET /api/settings/public` |
+| Read public non-sensitive flags & billing rates (`allow_credit`, `tax_percent`, `service_charge_percent`, `delivery_charge`) | Yes (`200`) | Yes (`200`) | `GET /api/settings/public` |
 | Restaurant settings (`GET/PUT /api/settings`, toggle `allow_credit`) | **No (`403`)** | Yes | `settings.js` |
 | Manage users & reset user passwords | **No (`403`)** | Yes | `users.js` |
 | Trigger manual backup & list backups | **No (`403`)** | Yes | `admin.js` |
