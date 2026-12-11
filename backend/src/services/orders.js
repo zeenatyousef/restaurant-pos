@@ -10,13 +10,15 @@ export async function loadFullOrders(client, orderIds) {
   // Run sequentially so a single transaction PoolClient is never queried concurrently
   const ordersRes = await client.query(
     `SELECT o.id, to_char(o.order_date, 'YYYY-MM-DD') AS order_date, o.order_no, o.serial_no, o.order_type,
-            o.table_no, o.customer_name, o.customer_phone, o.delivery_address, o.status,
+            o.table_no, o.customer_id, COALESCE(c.name, o.customer_name) AS customer_name,
+            o.customer_phone, o.delivery_address, o.status,
             o.subtotal, o.discount, o.tax_percent, o.tax_amount, o.service_charge,
             o.delivery_charge, o.total, o.payment_method, o.payment_status, o.amount_received, o.notes,
             o.cancellation_reason, o.cancelled_at, o.cancelled_shift_id, o.shift_id,
             o.created_by, u.name AS cashier_name, o.created_at
      FROM orders o
      LEFT JOIN users u ON u.id = o.created_by
+     LEFT JOIN customers c ON c.id = o.customer_id
      WHERE o.id = ANY($1::int[])`,
     [orderIds]
   );
@@ -74,6 +76,7 @@ export async function loadFullOrders(client, orderIds) {
       serial_no: order.serial_no,
       order_type: order.order_type,
       table_no: order.table_no,
+      customer_id: order.customer_id ?? null,
       customer_name: order.customer_name,
       customer_phone: order.customer_phone,
       delivery_address: order.delivery_address,
