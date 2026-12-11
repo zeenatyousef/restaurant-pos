@@ -179,13 +179,21 @@ export function createCustomersRouter({
     }
   });
 
-  // POST /customers (admin only)
-  router.post('/customers', requireAuthMw, requireRoleMw('admin'), async (req, res) => {
+  // POST /customers (admin or cashier; cashier cannot set credit_limit)
+  router.post('/customers', requireAuthMw, requireRoleMw('admin', 'cashier'), async (req, res) => {
     try {
       const body = req.body || {};
       const name = parseCustomerName(body.name);
       const phone = parseCustomerPhone(body.phone);
-      const creditLimit = parseCreditLimit(body.credit_limit);
+      if (
+        req.user.role !== 'admin' &&
+        body.credit_limit !== undefined &&
+        body.credit_limit !== null &&
+        body.credit_limit !== ''
+      ) {
+        throw new HttpError(400, 'Only admin can set a credit limit');
+      }
+      const creditLimit = req.user.role === 'admin' ? parseCreditLimit(body.credit_limit) : null;
 
       const created = await withTransactionFn(async (client) => {
         const { rows } = await client.query(

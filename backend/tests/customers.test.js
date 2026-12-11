@@ -183,13 +183,24 @@ async function apiReq(baseUrl, path, { method = 'GET', role = 'cashier', body } 
 test('Customers & Udhar payments enforce RBAC, input bounds, balance math, overpayment 400, Urdu names, and shift void rules', async () => {
   const srv = await createCustomerTestServer();
   try {
-    // RBAC: cashier cannot create customers -> 403
+    // RBAC: cashier cannot set credit_limit -> 400
     let r = await apiReq(srv.baseUrl, '/customers', {
       method: 'POST',
       role: 'cashier',
-      body: { name: 'Ali Khan', phone: '03001112233' },
+      body: { name: 'Ali Khan', phone: '03001112233', credit_limit: 5000 },
     });
-    assert.equal(r.status, 403);
+    assert.equal(r.status, 400);
+    assert.equal(r.body.error, 'Only admin can set a credit limit');
+
+    // RBAC: cashier can create customer with name + phone (credit_limit null) -> 201
+    r = await apiReq(srv.baseUrl, '/customers', {
+      method: 'POST',
+      role: 'cashier',
+      body: { name: 'Cashier Walkin', phone: '03009998877' },
+    });
+    assert.equal(r.status, 201);
+    assert.equal(r.body.credit_limit, null);
+    assert.equal(r.body.created_by, 2);
 
     // Input limits on POST /customers
     r = await apiReq(srv.baseUrl, '/customers', {
@@ -242,7 +253,7 @@ test('Customers & Udhar payments enforce RBAC, input bounds, balance math, overp
     // Cashier can list and view statement
     r = await apiReq(srv.baseUrl, '/customers?active=true&q=300', { role: 'cashier' });
     assert.equal(r.status, 200);
-    assert.equal(r.body.length, 1);
+    assert.equal(r.body.length, 2);
     assert.equal(r.body[0].balance, 2000);
 
     const stmt = await apiReq(srv.baseUrl, `/customers/${custId}`, { role: 'cashier' });

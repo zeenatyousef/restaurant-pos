@@ -15,7 +15,8 @@ Verified against `backend/src/routes/*.js`, `backend/src/middleware/auth.js`, an
 | Edit paid order method or switch `paid <-> unpaid` | **No (`403`)** | Yes (`200`) | `PATCH /api/orders/:id/payment` |
 | List customers & view customer statement / balance | Yes (`200`) | Yes (`200`) | `GET /api/customers`, `GET /api/customers/:id` |
 | Record customer credit recovery payment (`cash`/`card`/`online`) | Yes (`201`) | Yes (`201`) | `POST /api/customers/:id/payments` |
-| Create / edit / deactivate customers & change `credit_limit` | **No (`403`)** | Yes (`201`/`200`) | `POST /api/customers`, `PATCH /api/customers/:id` |
+| Create a customer (`name` + `phone`; `credit_limit` is admin-only) | Yes (`201`, no limit) | Yes (`201`) | `POST /api/customers` |
+| Edit / deactivate customers & change `credit_limit` | **No (`403`)** | Yes (`200`) | `PATCH /api/customers/:id` |
 | Void customer payment (current open shift only) | **No (`403`)** | Yes (`200`) | `POST /api/customers/payments/:paymentId/void` |
 | Reprint slips & retry failed print jobs | Yes | Yes | `POST /api/orders/:id/reprint`, `POST /api/print-jobs/:id/retry` |
 | Open, preview, close, and list register shifts | Yes | Yes | `GET/POST /api/shifts*` |
