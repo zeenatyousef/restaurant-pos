@@ -92,7 +92,11 @@ function validateOrderRequest(body) {
 
   const normalizedPaymentMethod =
     payment_method === undefined || payment_method === '' ? null : payment_method;
-  if (normalizedPaymentMethod !== null && !VALID_PAYMENT_METHODS.includes(normalizedPaymentMethod)) {
+  if (
+    normalizedPaymentMethod !== null &&
+    normalizedPaymentMethod !== 'credit' &&
+    !VALID_PAYMENT_METHODS.includes(normalizedPaymentMethod)
+  ) {
     return { error: 'payment_method must be one of: cash, card, online, or null' };
   }
 
@@ -293,6 +297,9 @@ router.post('/orders', requireAuthMw, requireRoleMw('admin', 'cashier'), async (
       }
 
       const settings = await getSettingsFn(client);
+      if (data.payment_method === 'credit' && settings.allow_credit !== 'true') {
+        throw new HttpError(400, 'Udhar (credit) is turned off');
+      }
       const taxPercent = toNumber(settings.tax_percent) ?? 0;
       const serviceChargePercent = toNumber(settings.service_charge_percent) ?? 0;
       const deliveryChargeRate = toNumber(settings.delivery_charge) ?? 0;
