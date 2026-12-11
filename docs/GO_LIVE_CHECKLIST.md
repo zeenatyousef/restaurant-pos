@@ -12,6 +12,7 @@ Complete every item below on the restaurant Windows PC before handover. See [DEP
 
 ## 2. Admin Settings & Menu Setup
 - [ ] **Tax & service charge start at 0:** confirm in **Admin -> Settings** that `tax_percent = 0` and `service_charge_percent = 0` (client can enter tax or service charge later through Admin Settings).
+- [ ] **Cashier cart total must equal the printed receipt total:** place a delivery order with tax/service/delivery set and compare.
 - [ ] **Udhar is OFF by default:** `allow_credit` defaults to `false`; turn it ON in **Admin -> Settings** only if the client wants it.
 - [ ] **Discounts OFF by design:** confirm no discount input is visible on `/pos` (backend rejects any `discount > 0` with `400 "Discounts are not allowed"`).
 - [ ] **Unpriced items hidden from cashier:** items/variants whose price is blank (`NULL`) do not appear on `/pos` until the admin sets a price in **Admin -> Menu**.

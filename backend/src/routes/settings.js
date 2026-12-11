@@ -7,6 +7,7 @@ import {
   HttpError,
   parseNonNegativeNumber,
   roundMoney,
+  toNumber,
   writeAuditLog,
 } from '../utils/helpers.js';
 
@@ -32,11 +33,20 @@ function sanitizeSettings(settings) {
   return result;
 }
 
+function parsePublicRate(value) {
+  const num = toNumber(value);
+  if (num === null || !Number.isFinite(num) || num < 0) return 0;
+  return num;
+}
+
 router.get('/settings/public', requireAuth, async (req, res) => {
   try {
     const settings = await getSettings();
     return res.json({
       allow_credit: settings.allow_credit === 'true',
+      tax_percent: parsePublicRate(settings.tax_percent),
+      service_charge_percent: parsePublicRate(settings.service_charge_percent),
+      delivery_charge: parsePublicRate(settings.delivery_charge),
     });
   } catch (err) {
     return handleRouteError(res, err, 'GET /settings/public');
