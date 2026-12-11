@@ -7,7 +7,8 @@ function parseBoundedInt(raw, fallback, min, max, envName) {
   }
   const n = Number(String(raw).trim());
   if (!Number.isInteger(n) || n < min || n > max) {
-    console.warn(`[config] Invalid ${envName}="${raw}" (expected integer ${min}..${max}); using default ${fallback}`);
+    const fallbackLabel = fallback === null ? 'unset' : fallback;
+    console.warn(`[config] Invalid ${envName}="${raw}" (expected integer ${min}..${max}); using default ${fallbackLabel}`);
     return fallback;
   }
   return n;
@@ -43,6 +44,8 @@ export function buildConfig(env = process.env) {
     drawerPulseOn: parseBoundedInt(env.DRAWER_PULSE_ON, 25, 0, 255, 'DRAWER_PULSE_ON'),
     drawerPulseOff: parseBoundedInt(env.DRAWER_PULSE_OFF, 250, 0, 255, 'DRAWER_PULSE_OFF'),
     cutMode: parseCutMode(env.CUT_MODE, 'partial'),
+    cutFeedLines: parseBoundedInt(env.CUT_FEED_LINES, 0, 0, 10, 'CUT_FEED_LINES'),
+    printWidthDots: parseBoundedInt(env.PRINT_WIDTH_DOTS, null, 200, 832, 'PRINT_WIDTH_DOTS'),
     printerStatusCheck: env.PRINTER_STATUS_CHECK === 'true',
     allowSignup: env.ALLOW_SIGNUP === 'true',
     pgBin: env.PG_BIN || 'C:\\Program Files\\PostgreSQL\\18\\bin',

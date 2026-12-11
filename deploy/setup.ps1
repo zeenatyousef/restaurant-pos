@@ -457,6 +457,8 @@ try {
             "DRAWER_PULSE_ON=25",
             "DRAWER_PULSE_OFF=250",
             "CUT_MODE=partial",
+            "CUT_FEED_LINES=0",
+            "PRINT_WIDTH_DOTS=",
             "PRINTER_STATUS_CHECK=false",
             ("PG_BIN={0}" -f $ctx.PgInfo.BinDir),
             ("BACKUP_DIR={0}" -f $ctx.BackupDir),

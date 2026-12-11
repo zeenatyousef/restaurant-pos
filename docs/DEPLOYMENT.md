@@ -88,6 +88,8 @@ This guide explains how to set up the Khan Dera Restaurant POS system on the res
    DRAWER_PULSE_ON=25
    DRAWER_PULSE_OFF=250
    CUT_MODE=partial
+   CUT_FEED_LINES=0
+   PRINT_WIDTH_DOTS=
    PRINTER_STATUS_CHECK=false
    # Set PG_BIN to the actual installed PostgreSQL bin folder on this PC (e.g. 18 or 19):
    PG_BIN=C:\Program Files\PostgreSQL\<VER>\bin
@@ -98,7 +100,7 @@ This guide explains how to set up the Khan Dera Restaurant POS system on the res
 
    > **Important:** In production (`NODE_ENV=production`), `JWT_SECRET` **must** be at least 32 characters long and not the default `'dev-secret-change-me'`, or the server will refuse to start. You can generate one with:
    > `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
-   > Keep `ALLOW_SIGNUP=false` in production (`POST /api/auth/signup` returns `403` unconditionally, even from localhost). See [backend/README.md](../backend/README.md) for all env defaults (omitting `BACKUP_DIR` defaults to `%APPDATA%\restaurant-pos-backups`). If using a **single Bixolon SRP-350plusIII** for both cashier and kitchen slips, set `KITCHEN_PRINT_MODE=windows` and leave `KITCHEN_PRINTER=` blank so kitchen jobs fall back to `CASHIER_PRINTER`.
+   > Keep `ALLOW_SIGNUP=false` in production (`POST /api/auth/signup` returns `403` unconditionally, even from localhost). See [backend/README.md](../backend/README.md) for all env defaults (omitting `BACKUP_DIR` defaults to `%APPDATA%\restaurant-pos-backups`). If using a **single Bixolon SRP-350plusIII** for both cashier and kitchen slips, set `KITCHEN_PRINT_MODE=windows` and leave `KITCHEN_PRINTER=` blank so kitchen jobs fall back to `CASHIER_PRINTER`. For Bixolon SRP-350plusIII (80 mm) if text fills ~60% of the width or lines wrap, set `PRINT_WIDTH_DOTS=576` and keep `CUT_FEED_LINES=0` so there is no extra blank paper before the auto-cut.
 
 3. Install backend dependencies and run database migrations:
    ```powershell
