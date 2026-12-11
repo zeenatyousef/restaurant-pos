@@ -240,10 +240,15 @@ test('Customers & Udhar payments enforce RBAC, input bounds, balance math, overp
     );
 
     // Cashier can list and view statement
-    r = await apiReq(srv.baseUrl, '/customers?active=true&q=0300', { role: 'cashier' });
+    r = await apiReq(srv.baseUrl, '/customers?active=true&q=300', { role: 'cashier' });
     assert.equal(r.status, 200);
     assert.equal(r.body.length, 1);
     assert.equal(r.body[0].balance, 2000);
+
+    const stmt = await apiReq(srv.baseUrl, `/customers/${custId}`, { role: 'cashier' });
+    assert.equal(stmt.status, 200);
+    assert.equal(stmt.body.balance, 2000);
+    assert.equal(stmt.body.credit_orders.length, 3);
 
     // Cashier cannot PATCH customer -> 403
     r = await apiReq(srv.baseUrl, `/customers/${custId}`, {
