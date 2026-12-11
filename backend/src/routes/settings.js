@@ -23,12 +23,25 @@ const STRING_KEYS = new Set([
 
 const PERCENT_KEYS = new Set(['tax_percent', 'service_charge_percent']);
 const NUMBER_KEYS = new Set(['delivery_charge']);
+const BOOLEAN_KEYS = new Set(['allow_credit']);
 
 function sanitizeSettings(settings) {
   const result = { ...settings };
   delete result.admin_pin_hash;
+  result.allow_credit = result.allow_credit === 'true';
   return result;
 }
+
+router.get('/settings/public', requireAuth, async (req, res) => {
+  try {
+    const settings = await getSettings();
+    return res.json({
+      allow_credit: settings.allow_credit === 'true',
+    });
+  } catch (err) {
+    return handleRouteError(res, err, 'GET /settings/public');
+  }
+});
 
 router.get('/settings', requireAuth, requireRole('admin'), async (req, res) => {
   try {
@@ -67,6 +80,11 @@ router.put('/settings', requireAuth, requireRole('admin'), async (req, res) => {
       } else if (NUMBER_KEYS.has(key)) {
         const num = parseNonNegativeNumber(rawValue, key);
         validated[key] = String(roundMoney(num));
+      } else if (BOOLEAN_KEYS.has(key)) {
+        if (typeof rawValue !== 'boolean') {
+          throw new HttpError(400, `${key} must be a boolean`);
+        }
+        validated[key] = rawValue ? 'true' : 'false';
       } else {
         throw new HttpError(400, `Unknown setting: ${key}`);
       }

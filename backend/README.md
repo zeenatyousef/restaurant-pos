@@ -100,6 +100,8 @@ All 21 environment variables read by `src/config.js`:
 - `src/backup.js`: daily `pg_dump` backup.
 
 ### API & Response Changes
+- **Settings (`GET /api/settings`, `PUT /api/settings`, `GET /api/settings/public`):**
+  - `allow_credit` (boolean, default `false` when missing in DB) toggles Udhar (`credit`) order creation on `POST /api/orders` (`400 "Udhar (credit) is turned off"` when `false`). `GET /api/settings/public` is readable by any authenticated user (`admin` or `cashier`) and exposes only `{ "allow_credit": true|false }`.
 - **Orders (`GET /api/orders`, `GET /api/orders/:id`, `POST /api/orders`, `PATCH /api/orders/:id/status|payment`):**
   - Order objects include `serial_no`, `customer_id`, `customer_name`, `cancellation_reason`, `cancelled_at`, and `cancelled_shift_id`.
   - Cancelling an order via `PATCH /api/orders/:id/status` keeps `payment_status` as `'paid'` (if already paid) or `'unpaid'` (`credit` / unpaid) and includes `was_paid` (`true`/`false`) in the response.

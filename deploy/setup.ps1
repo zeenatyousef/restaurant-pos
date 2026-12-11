@@ -4,7 +4,7 @@
 .DESCRIPTION
     Windows PowerShell 5.1 compatible installer that validates prerequisites,
     creates and initializes the PostgreSQL database, generates backend\.env,
-    runs database migrations (001-014), builds the frontend, creates initial
+    runs all database migrations in docs\migrations\, builds the frontend, creates initial
     admin and cashier users, registers the NSSM Windows service, and sets up
     the Chrome cashier shortcut.
 #>
@@ -286,7 +286,8 @@ if ($DryRun) {
     Write-Log ("[DRY-RUN] Step 2: Prompt for PostgreSQL 'postgres' password (secure), cashier Windows printer, single vs LAN kitchen printer, and BACKUP_DIR (default C:\restaurant-pos-backups).") -Level 'DRYRUN'
     Write-Log ("[DRY-RUN] Step 3: Refuse if DB '{0}' exists; otherwise createdb on 127.0.0.1:{1} and load docs\schema.sql + docs\seed_menu.sql via psql (-v ON_ERROR_STOP=1)." -f $DbName, $PgPort) -Level 'DRYRUN'
     Write-Log ("[DRY-RUN] Step 4: Generate backend\.env (or backend\.env.new if .env already exists) with NODE_ENV=production, ALLOW_SIGNUP=false, 64-hex JWT_SECRET, URL-encoded DATABASE_URL, CASHIER_PRINT_MODE=windows, OPEN_DRAWER=false, CUT_MODE=partial, PG_BIN={0}." -f $ctx.PgInfo.BinDir) -Level 'DRYRUN'
-    Write-Log ("[DRY-RUN] Step 5: Run npm install, node scripts\migrate.js, and verify node scripts\migrate.js --status reports 14 recorded / 0 pending.") -Level 'DRYRUN'
+    $expectedMigrations = @(Get-ChildItem -Path (Join-Path $InstallDir "docs\migrations") -Filter "*.sql" -File).Count
+    Write-Log ("[DRY-RUN] Step 5: Run npm install, node scripts\migrate.js, and verify node scripts\migrate.js --status reports {0} recorded / 0 pending." -f $expectedMigrations) -Level 'DRYRUN'
     if ($SkipBuild -or (Test-Path (Join-Path $InstallDir "frontend\dist\index.html"))) {
         Write-Log ("[DRY-RUN] Step 6: Frontend build would be skipped (-SkipBuild={0}, dist exists={1})." -f $SkipBuild, (Test-Path (Join-Path $InstallDir "frontend\dist\index.html"))) -Level 'DRYRUN'
     } else {
@@ -513,11 +514,17 @@ try {
             $statusText = ($statusLines | Out-String)
             $summaryLine = ("" + ($statusLines | Select-Object -Last 1)).Trim()
             Write-Log ("Migration check: " + $summaryLine)
-            if ($statusText -notmatch '14 recorded,\s*0 pending') {
-                throw "Expected '14 recorded, 0 pending' from migrate --status, got: $statusText"
+            $migrationsDir = Join-Path $InstallDir "docs\migrations"
+            $expectedCount = @(Get-ChildItem -Path $migrationsDir -Filter "*.sql" -File).Count
+            if ($expectedCount -le 0) {
+                throw "No migration files found in $migrationsDir"
             }
-            $ctx.MigrationsSummary = "14 recorded, 0 pending"
-            Write-Log "Migrations verified: 14 recorded, 0 pending." -Level 'OK'
+            $expectedSummary = "$expectedCount recorded, 0 pending"
+            if ($statusText -notmatch "$expectedCount recorded,\s*0 pending") {
+                throw "Expected '$expectedSummary' from migrate --status, got: $statusText"
+            }
+            $ctx.MigrationsSummary = $expectedSummary
+            Write-Log "Migrations verified: $expectedSummary." -Level 'OK'
         } finally {
             Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
             Pop-Location

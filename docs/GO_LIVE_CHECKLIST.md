@@ -5,13 +5,14 @@ Complete every item below on the restaurant Windows PC before handover. See [DEP
 ---
 
 ## 1. Clean Database, Accounts & Production Env
-- [ ] **Clean go-live DB (zero test data):** created `restaurant_pos` and ran `docs/schema.sql` -> `docs/seed_menu.sql` -> `cd backend && npm run migrate`. Confirm `npm run migrate -- --status` shows **15 recorded, 0 pending**, and `orders`, `shifts`, `purchases`, `expenses`, `customers`, and `customer_payments` have `0` test rows.
+- [ ] **Clean go-live DB (zero test data):** created `restaurant_pos` and ran `docs/schema.sql` -> `docs/seed_menu.sql` -> `cd backend && npm run migrate`. Confirm `npm run migrate -- --status` shows **all migrations recorded, 0 pending**, and `orders`, `shifts`, `purchases`, `expenses`, `customers`, and `customer_payments` have `0` test rows.
 - [ ] **Real user accounts created:** created primary **admin**, backup **admin**, and **cashier** accounts via `npm run create-user` (or **Admin -> Users**), all with strong passwords (`>= 8` characters). No temporary test passwords remain.
 - [ ] **Production security settings:** `backend/.env` has `NODE_ENV=production`, `ALLOW_SIGNUP=false`, and a random `JWT_SECRET` of at least 32 characters (`POST /api/auth/signup` returns `403` even from `127.0.0.1`).
 - [ ] **Real backend frontend build:** `frontend/dist/index.html` was built with `VITE_USE_MOCK` unset or `'false'` (never `'true'`), and `http://localhost:4000/api/health` returns `"ok": true, "db": "connected"`.
 
 ## 2. Admin Settings & Menu Setup
 - [ ] **Tax & service charge start at 0:** confirm in **Admin -> Settings** that `tax_percent = 0` and `service_charge_percent = 0` (client can enter tax or service charge later through Admin Settings).
+- [ ] **Udhar is OFF by default:** `allow_credit` defaults to `false`; turn it ON in **Admin -> Settings** only if the client wants it.
 - [ ] **Discounts OFF by design:** confirm no discount input is visible on `/pos` (backend rejects any `discount > 0` with `400 "Discounts are not allowed"`).
 - [ ] **Unpriced items hidden from cashier:** items/variants whose price is blank (`NULL`) do not appear on `/pos` until the admin sets a price in **Admin -> Menu**.
 - [ ] **Menu prices & availability reviewed:** enter real prices in **Admin -> Menu** for all active items, and confirm the **Sold out** toggle is admin-only (UI is on **Admin -> Menu** only, and both `PATCH /api/menu-items/:id/availability` and `PUT /api/deals/:id` enforce `admin` role, returning `403` for cashiers).

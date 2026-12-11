@@ -2,7 +2,7 @@
 
 This guide explains how to set up the Khan Dera Restaurant POS system on the restaurant's single Windows PC so the cashier screen, admin panel, printers, and daily backups run automatically.
 
-> **One-Click Automated Setup:** Once Node.js 22+, PostgreSQL 18/19, NSSM (`C:\tools\nssm.exe`), Chrome, and your Bixolon driver are installed, you can run **`deploy\setup.bat`** as Administrator to automate database creation, `.env` generation, migrations (`001`–`015`), frontend build, initial user creation, NSSM service setup, and the Chrome shortcut. See [SETUP_SCRIPT.md](SETUP_SCRIPT.md) (or continue below for the manual step-by-step commands).
+> **One-Click Automated Setup:** Once Node.js 22+, PostgreSQL 18/19, NSSM (`C:\tools\nssm.exe`), Chrome, and your Bixolon driver are installed, you can run **`deploy\setup.bat`** as Administrator to automate database creation, `.env` generation, database migrations, frontend build, initial user creation, NSSM service setup, and the Chrome shortcut. See [SETUP_SCRIPT.md](SETUP_SCRIPT.md) (or continue below for the manual step-by-step commands).
 
 ---
 
@@ -20,7 +20,7 @@ This guide explains how to set up the Khan Dera Restaurant POS system on the res
    1. Create the empty `restaurant_pos` database (`createdb`).
    2. Load `docs\schema.sql` (creates tables).
    3. Load `docs\seed_menu.sql` (loads the menu).
-   4. Configure `backend\.env` and run `npm install` then `npm run migrate` in `backend\` (applies all `001`–`015` migrations safely in order and records them in `schema_migrations`).
+   4. Configure `backend\.env` and run `npm install` then `npm run migrate` in `backend\` (applies all migrations in `docs\migrations\` safely in order and records them in `schema_migrations`).
 
    First, open **PowerShell** (or **bash**) and run steps 1–3 (replace `<VER>` with your installed PostgreSQL version e.g. `18` or `19`, replace `5432` with your port if different, and replace `<STRONG_PASSWORD>`):
 
@@ -105,7 +105,7 @@ This guide explains how to set up the Khan Dera Restaurant POS system on the res
    cd C:\restaurant-pos\backend
    npm install
    npm run migrate -- --status   # check which migrations are pending
-   npm run migrate               # apply pending migrations (001-015)
+   npm run migrate               # apply all pending migrations
    ```
 
 4. Build the frontend so the backend serves `/pos` and `/admin` directly on port `4000` (`VITE_USE_MOCK` must be `'true'` to enable mock data; leaving it empty/unset or `'false'` builds for the real backend):
