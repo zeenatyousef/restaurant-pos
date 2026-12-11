@@ -2,14 +2,17 @@ import { useState } from 'react';
 import {
   Banknote,
   Bike,
+  Clock,
   CreditCard,
   Minus,
   PauseCircle,
   Plus,
+  Search,
   ShoppingBag,
   Smartphone,
   StickyNote,
   Trash2,
+  UserPlus,
   UtensilsCrossed,
   X,
 } from 'lucide-react';
@@ -28,11 +31,17 @@ const ORDER_TYPES = [
   { value: 'delivery', label: 'Delivery', Icon: Bike },
 ];
 
-const PAYMENT_METHODS = [
+const BASE_PAYMENT_METHODS = [
   { value: 'cash', label: 'Cash', Icon: Banknote },
   { value: 'card', label: 'Card', Icon: CreditCard },
   { value: 'online', label: 'Online', Icon: Smartphone },
 ];
+
+const CREDIT_PAYMENT_METHOD = {
+  value: 'credit',
+  label: 'Udhar',
+  Icon: Clock,
+};
 
 const QUICK_CASH_AMOUNTS = [500, 1000, 2000, 5000];
 const QUICK_TABLES = ['1', '2', '3', '4', '5', '6', '7', '8'];
@@ -59,6 +68,12 @@ export default function CartPanel({
   onDeliveryAddressChange,
   paymentMethod,
   onPaymentMethodChange,
+  allowCredit = false,
+  customers = [],
+  customersLoading = false,
+  selectedCustomerId = null,
+  onSelectCustomer,
+  onCreateCustomer,
   cashReceived,
   onCashReceivedChange,
   heldOrders = [],
@@ -78,6 +93,12 @@ export default function CartPanel({
   onCloseMobile,
 }) {
   const [focusedNoteKey, setFocusedNoteKey] = useState(null);
+  const [customerSearch, setCustomerSearch] = useState('');
+  const [showNewCustomerForm, setShowNewCustomerForm] = useState(false);
+  const [newCustName, setNewCustName] = useState('');
+  const [newCustPhone, setNewCustPhone] = useState('');
+  const [newCustError, setNewCustError] = useState('');
+  const [creatingCust, setCreatingCust] = useState(false);
   const totalQty = items.reduce((sum, item) => sum + item.qty, 0);
 
   const appendQuickNote = (line, noteText) => {
@@ -94,6 +115,48 @@ export default function CartPanel({
   const hasCashInput = cashReceived !== '' && Number.isFinite(parsedCash) && parsedCash >= 0;
   const changeAmount = hasCashInput ? parsedCash - total : 0;
   const isCashShort = hasCashInput && parsedCash < total;
+  const paymentMethods = allowCredit
+    ? [...BASE_PAYMENT_METHODS, CREDIT_PAYMENT_METHOD]
+    : BASE_PAYMENT_METHODS;
+  const filteredCustomers = customerSearch.trim()
+    ? customers.filter((c) => {
+        const q = customerSearch.trim().toLowerCase();
+        return (
+          String(c.name || '').toLowerCase().includes(q) ||
+          String(c.phone || '').toLowerCase().includes(q)
+        );
+      })
+    : customers;
+  const selectedCustomer = customers.find((c) => Number(c.id) === Number(selectedCustomerId)) || null;
+
+  const handleCreateCustomerSubmit = async () => {
+    setNewCustError('');
+    if (!newCustName.trim()) {
+      setNewCustError('Customer name is required');
+      return;
+    }
+    if (!newCustPhone.trim()) {
+      setNewCustError('Customer phone is required');
+      return;
+    }
+    try {
+      setCreatingCust(true);
+      const created = await onCreateCustomer({
+        name: newCustName.trim(),
+        phone: newCustPhone.trim(),
+      });
+      if (created?.id) {
+        onSelectCustomer?.(created);
+        setNewCustName('');
+        setNewCustPhone('');
+        setShowNewCustomerForm(false);
+      }
+    } catch (err) {
+      setNewCustError(err?.message || 'Failed to add customer');
+    } finally {
+      setCreatingCust(false);
+    }
+  };
 
   return (
     <div className="flex flex-col h-full bg-[var(--pos-card)]">
@@ -336,11 +399,10 @@ export default function CartPanel({
                     key={value}
                     type="button"
                     onClick={() => onOrderTypeChange(value)}
-                    className={`h-11 px-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C] cursor-pointer ${
-                      active
-                        ? 'bg-[#0F172A] dark:bg-[#EA580C] text-white shadow-xs'
-                        : 'text-[var(--pos-muted)] hover:text-[var(--pos-text)]'
-                    }`}
+                    className={`h-11 px-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C] cursor-pointer ${active
+                      ? 'bg-[#0F172A] dark:bg-[#EA580C] text-white shadow-xs'
+                      : 'text-[var(--pos-muted)] hover:text-[var(--pos-text)]'
+                      }`}
                   >
                     <Icon className="w-3.5 h-3.5 shrink-0" />
                     <span>{label}</span>
@@ -367,11 +429,10 @@ export default function CartPanel({
                       key={t}
                       type="button"
                       onClick={() => onTableNoChange(t)}
-                      className={`h-11 rounded-xl text-xs font-bold transition duration-150 active:scale-[0.98] cursor-pointer ${
-                        active
-                          ? 'bg-[#EA580C] text-white shadow-xs'
-                          : 'bg-[var(--pos-surface)] border border-[var(--pos-border)] text-[var(--pos-text)] hover:border-[#EA580C]'
-                      }`}
+                      className={`h-11 rounded-xl text-xs font-bold transition duration-150 active:scale-[0.98] cursor-pointer ${active
+                        ? 'bg-[#EA580C] text-white shadow-xs'
+                        : 'bg-[var(--pos-surface)] border border-[var(--pos-border)] text-[var(--pos-text)] hover:border-[#EA580C]'
+                        }`}
                     >
                       T{t}
                     </button>
@@ -474,19 +535,22 @@ export default function CartPanel({
             <span className="block text-xs font-semibold text-[var(--pos-muted)] mb-1.5">
               Payment Method
             </span>
-            <div className="grid grid-cols-3 gap-1.5 bg-[var(--pos-surface)] p-1 rounded-xl border border-[var(--pos-border)]">
-              {PAYMENT_METHODS.map(({ value, label, Icon }) => {
+            <div
+              className={`grid ${
+                allowCredit ? 'grid-cols-2' : 'grid-cols-3'
+              } gap-1.5 bg-[var(--pos-surface)] p-1 rounded-xl border border-[var(--pos-border)]`}
+            >
+              {paymentMethods.map(({ value, label, Icon }) => {
                 const active = paymentMethod === value;
                 return (
                   <button
                     key={value}
                     type="button"
                     onClick={() => onPaymentMethodChange(value)}
-                    className={`h-11 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C] cursor-pointer ${
-                      active
-                        ? 'bg-[var(--pos-card)] text-[#EA580C] shadow-xs ring-1 ring-orange-300 dark:ring-orange-700'
-                        : 'text-[var(--pos-muted)] hover:text-[var(--pos-text)]'
-                    }`}
+                    className={`h-11 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C] cursor-pointer ${active
+                      ? 'bg-[var(--pos-card)] text-[#EA580C] shadow-xs ring-1 ring-orange-300 dark:ring-orange-700'
+                      : 'text-[var(--pos-muted)] hover:text-[var(--pos-text)]'
+                      }`}
                   >
                     <Icon className="w-4 h-4 shrink-0" />
                     <span>{label}</span>
@@ -495,6 +559,128 @@ export default function CartPanel({
               })}
             </div>
           </div>
+
+          {/* Udhar customer picker + New customer mini-form (name + phone only) */}
+          {paymentMethod === 'credit' && (
+            <div className="pt-2 border-t border-[var(--pos-border)] space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[var(--pos-muted)]">
+                  Udhar Customer <span className="text-[#DC2626]">*</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowNewCustomerForm((v) => !v);
+                    setNewCustError('');
+                  }}
+                  className="inline-flex items-center gap-1 text-xs font-bold text-[#EA580C] hover:underline cursor-pointer"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>{showNewCustomerForm ? 'Cancel' : 'New Customer'}</span>
+                </button>
+              </div>
+
+              {showNewCustomerForm ? (
+                <div className="rounded-xl border border-[var(--pos-border)] bg-[var(--pos-surface)] p-3 space-y-2">
+                  {newCustError && (
+                    <p role="alert" className="text-xs font-semibold text-[#DC2626]">
+                      {newCustError}
+                    </p>
+                  )}
+                  <input
+                    id="pos-new-customer-name"
+                    type="text"
+                    value={newCustName}
+                    onChange={(e) => setNewCustName(e.target.value)}
+                    placeholder="Customer name"
+                    className="w-full h-10 px-3 rounded-lg border border-[var(--pos-border)] bg-[var(--pos-card)] text-sm text-[var(--pos-text)]"
+                  />
+                  <input
+                    id="pos-new-customer-phone"
+                    type="tel"
+                    value={newCustPhone}
+                    onChange={(e) => setNewCustPhone(e.target.value)}
+                    placeholder="Phone (e.g. 0300-1234567)"
+                    className="w-full h-10 px-3 rounded-lg border border-[var(--pos-border)] bg-[var(--pos-card)] text-sm text-[var(--pos-text)]"
+                  />
+                  <button
+                    type="button"
+                    disabled={creatingCust}
+                    onClick={handleCreateCustomerSubmit}
+                    className="w-full h-10 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                  >
+                    {creatingCust ? 'Saving...' : 'Save & Select Customer'}
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="relative">
+                    <Search
+                      aria-hidden="true"
+                      className="w-4 h-4 text-[var(--pos-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    />
+                    <input
+                      id="pos-customer-search"
+                      type="text"
+                      value={customerSearch}
+                      onChange={(e) => setCustomerSearch(e.target.value)}
+                      placeholder="Search customer by name or phone"
+                      className="w-full h-10 pl-9 pr-3 rounded-xl border border-[var(--pos-border)] bg-[var(--pos-surface)] text-sm text-[var(--pos-text)]"
+                    />
+                  </div>
+
+                  {selectedCustomer && (
+                    <div className="rounded-xl border border-orange-300 dark:border-orange-700 bg-orange-50 dark:bg-orange-950/30 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0">
+                        <p className="font-bold text-[var(--pos-text)] truncate">
+                          {selectedCustomer.name}
+                        </p>
+                        <p className="text-[var(--pos-muted)]">
+                          {selectedCustomer.phone} · Balance: {formatPrice(selectedCustomer.balance || 0)}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onSelectCustomer?.(null)}
+                        className="text-[var(--pos-muted)] hover:text-[#DC2626] font-bold cursor-pointer"
+                      >
+                        Change
+                      </button>
+                    </div>
+                  )}
+
+                  {!selectedCustomer && (
+                    <div className="max-h-40 overflow-y-auto divide-y divide-[var(--pos-border)] rounded-xl border border-[var(--pos-border)] bg-[var(--pos-surface)]">
+                      {customersLoading ? (
+                        <p className="p-2.5 text-xs text-[var(--pos-muted)]">Loading customers...</p>
+                      ) : filteredCustomers.length === 0 ? (
+                        <p className="p-2.5 text-xs text-[var(--pos-muted)]">
+                          No active customers found. Click &ldquo;New Customer&rdquo; to add one.
+                        </p>
+                      ) : (
+                        filteredCustomers.map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => onSelectCustomer?.(c)}
+                            className="w-full px-3 py-2 text-left hover:bg-[var(--pos-card)] flex items-center justify-between gap-2 text-xs cursor-pointer"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-bold text-[var(--pos-text)] truncate">{c.name}</p>
+                              <p className="text-[var(--pos-muted)]">{c.phone}</p>
+                            </div>
+                            <span className="shrink-0 font-bold text-[var(--pos-text)]">
+                              {formatPrice(c.balance || 0)}
+                            </span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
 
           {/* Cash tendered + quick buttons + change calculator */}
           {paymentMethod === 'cash' && (
@@ -550,27 +736,24 @@ export default function CartPanel({
 
               {hasCashInput && (
                 <div
-                  className={`rounded-xl p-3 flex items-center justify-between border ${
-                    changeAmount >= 0
-                      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800'
-                      : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800'
-                  }`}
+                  className={`rounded-xl p-3 flex items-center justify-between border ${changeAmount >= 0
+                    ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800'
+                    : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800'
+                    }`}
                 >
                   <span
-                    className={`text-xs font-bold uppercase tracking-wide ${
-                      changeAmount >= 0
-                        ? 'text-[#16A34A] dark:text-emerald-300'
-                        : 'text-[#D97706] dark:text-amber-300'
-                    }`}
+                    className={`text-xs font-bold uppercase tracking-wide ${changeAmount >= 0
+                      ? 'text-[#16A34A] dark:text-emerald-300'
+                      : 'text-[#D97706] dark:text-amber-300'
+                      }`}
                   >
                     {changeAmount >= 0 ? 'Change to Return' : 'Short by'}
                   </span>
                   <span
-                    className={`text-xl font-extrabold ${
-                      changeAmount >= 0
-                        ? 'text-[#16A34A] dark:text-emerald-300'
-                        : 'text-[#D97706] dark:text-amber-300'
-                    }`}
+                    className={`text-xl font-extrabold ${changeAmount >= 0
+                      ? 'text-[#16A34A] dark:text-emerald-300'
+                      : 'text-[#D97706] dark:text-amber-300'
+                      }`}
                   >
                     {formatPrice(Math.abs(changeAmount))}
                   </span>
@@ -654,8 +837,8 @@ export default function CartPanel({
             {isOffline
               ? 'Offline'
               : submitting
-              ? 'Placing...'
-              : `Place Order · ${formatPrice(total)}`}
+                ? 'Placing...'
+                : `Place Order · ${formatPrice(total)}`}
           </button>
         </div>
 

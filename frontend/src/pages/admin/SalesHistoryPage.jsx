@@ -256,6 +256,7 @@ export default function SalesHistoryPage() {
             <option value="cash">Cash</option>
             <option value="card">Card</option>
             <option value="online">Online</option>
+            <option value="credit">Udhar</option>
           </Select>
           <Select
             id="sales-cashier"
@@ -443,6 +444,18 @@ export default function SalesHistoryPage() {
                   </div>
                 );
               }
+              if (row.payment_method === 'credit') {
+                return (
+                  <div className="inline-flex items-center gap-1.5 flex-wrap">
+                    <Badge tone="warning">Udhar</Badge>
+                    {row.customer_name && (
+                      <span className="text-xs font-semibold text-[var(--pos-text)]">
+                        {row.customer_name}
+                      </span>
+                    )}
+                  </div>
+                );
+              }
               return <Badge tone="warning">Pending</Badge>;
             },
           },
@@ -531,6 +544,10 @@ export default function SalesHistoryPage() {
               ) : selectedOrder.payment_status === 'refunded' ? (
                 <Badge tone="danger">
                   Refunded ({formatPaymentMethod(selectedOrder.payment_method || 'cash')})
+                </Badge>
+              ) : selectedOrder.payment_method === 'credit' ? (
+                <Badge tone="warning">
+                  Udhar{selectedOrder.customer_name ? ` – ${selectedOrder.customer_name}` : ''}
                 </Badge>
               ) : (
                 <Badge tone="warning">Pending</Badge>

@@ -1,5 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import AdminLayout from './AdminLayout.jsx';
+import CreditReportPage from './CreditReportPage.jsx';
+import CustomersPage from './CustomersPage.jsx';
 import DashboardPage from './DashboardPage.jsx';
 import MenuPage from './MenuPage.jsx';
 import MonthlyReportPage from './MonthlyReportPage.jsx';
@@ -17,6 +19,8 @@ export default function AdminPage({ user, onLogout }) {
         <Route path="menu" element={<MenuPage />} />
         <Route path="purchases" element={<PurchasesPage />} />
         <Route path="sales" element={<SalesHistoryPage />} />
+        <Route path="customers" element={<CustomersPage />} />
+        <Route path="credit-report" element={<CreditReportPage />} />
         <Route path="reports" element={<MonthlyReportPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="users" element={<UsersPage currentUser={user} />} />

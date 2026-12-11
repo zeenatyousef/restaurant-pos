@@ -4,6 +4,7 @@ import {
   Banknote,
   Bike,
   CheckCircle2,
+  Clock,
   CreditCard,
   ShoppingBag,
   Smartphone,
@@ -27,6 +28,7 @@ export default function OrderConfirmModal({
   items,
   orderType,
   tableNo,
+  customerName,
   customerPhone,
   deliveryAddress,
   paymentMethod,
@@ -113,10 +115,16 @@ export default function OrderConfirmModal({
                 <Banknote className="w-3.5 h-3.5 text-[#16A34A]" />
               ) : paymentMethod === 'online' ? (
                 <Smartphone className="w-3.5 h-3.5 text-blue-600" />
+              ) : paymentMethod === 'credit' ? (
+                <Clock className="w-3.5 h-3.5 text-amber-600" />
               ) : (
                 <CreditCard className="w-3.5 h-3.5 text-[#EA580C]" />
               )}
-              <span>{paymentMethod}</span>
+              <span>
+                {paymentMethod === 'credit'
+                  ? `UDHAR${customerName ? ` – ${customerName}` : ''}`
+                  : paymentMethod}
+              </span>
             </span>
 
             {orderType === 'delivery' && (

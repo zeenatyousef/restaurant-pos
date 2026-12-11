@@ -450,13 +450,21 @@ export default function OrderDetailModal({
                       >
                         {order.payment_status === 'refunded'
                           ? `Refunded (${(order.payment_method || 'cash').toUpperCase()})`
+                          : order.payment_method === 'credit'
+                          ? `UDHAR${order.customer_name ? ` – ${order.customer_name}` : ''}`
                           : isPaid
                           ? `Paid (${(order.payment_method || 'cash').toUpperCase()})`
                           : 'Unpaid'}
                       </span>
                     </div>
 
-                    {order.payment_status !== 'refunded' && (isAdmin || !isPaid) && (
+                    {order.payment_method === 'credit' && (
+                      <p className="text-xs font-medium text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-xl px-3 py-2">
+                        Udhar order — customer ki wapsi se settle hota hai
+                      </p>
+                    )}
+
+                    {order.payment_method !== 'credit' && order.payment_status !== 'refunded' && (isAdmin || !isPaid) && (
                       <div className="flex items-center gap-2 flex-wrap">
                         {[
                           { value: 'cash', label: 'Cash', Icon: Banknote },

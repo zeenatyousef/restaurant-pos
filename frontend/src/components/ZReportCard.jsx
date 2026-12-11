@@ -15,6 +15,10 @@ const LIVE_SUMMARY_KEYS = [
   'cashSalesGross',
   'cardSales',
   'onlineSales',
+  'creditSales',
+  'creditRecoveriesCash',
+  'creditRecoveriesCard',
+  'creditRecoveriesOnline',
   'cashRefunds',
   'cardRefunds',
   'onlineRefunds',
@@ -52,6 +56,11 @@ export function normalizeZReport(data) {
   const onlineRefunds = num(pick('onlineRefunds', 'online_refunds'));
   const cardSales = num(pick('cardSales', 'card_sales'));
   const onlineSales = num(pick('onlineSales', 'online_sales'));
+  const creditSales = num(pick('creditSales', 'credit_sales'));
+  const creditRecoveriesCash = num(pick('creditRecoveriesCash', 'credit_recoveries_cash'));
+  const creditRecoveriesCard = num(pick('creditRecoveriesCard', 'credit_recoveries_card'));
+  const creditRecoveriesOnline = num(pick('creditRecoveriesOnline', 'credit_recoveries_online'));
+  const creditRecoveriesTotal = num(pick('creditRecoveriesTotal', 'credit_recoveries_total'));
   const salesTotal = num(pick('salesTotal', 'sales_total'));
   const discountsTotal = num(pick('discountsTotal', 'discounts_total'));
   const ordersCount = num(pick('ordersCount', 'orders_count'));
@@ -59,7 +68,7 @@ export function normalizeZReport(data) {
   const expectedCash =
     hasVal(data.expectedCash) || hasVal(data.expected_cash) || hasVal(s.expectedCash)
       ? num(pick('expectedCash', 'expected_cash'))
-      : Math.round((openingCash + cashSalesGross - cashRefunds) * 100) / 100;
+      : Math.round((openingCash + cashSalesGross + creditRecoveriesCash - cashRefunds) * 100) / 100;
 
   const hasClosing =
     hasVal(data.closingCash) || hasVal(data.closing_cash) || hasVal(s.closingCash);
@@ -80,6 +89,11 @@ export function normalizeZReport(data) {
     cashSalesGross,
     cardSales,
     onlineSales,
+    creditSales,
+    creditRecoveriesCash,
+    creditRecoveriesCard,
+    creditRecoveriesOnline,
+    creditRecoveriesTotal,
     cashRefunds,
     cardRefunds,
     onlineRefunds,
@@ -143,6 +157,38 @@ export default function ZReportCard({ report, title = 'Z-Report Summary', compac
             {formatRs(z.onlineSales)}
           </span>
         </div>
+
+        {(z.creditSales > 0 ||
+          z.creditRecoveriesCash > 0 ||
+          z.creditRecoveriesCard > 0 ||
+          z.creditRecoveriesOnline > 0) && (
+          <>
+            <div className="flex justify-between">
+              <span className="text-[var(--pos-muted)]">Udhar (Credit) Sales</span>
+              <span className="font-semibold" data-testid="zreport-credit-sales">
+                {formatRs(z.creditSales)}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[var(--pos-muted)]">Udhar Wapsi (Cash)</span>
+              <span className="font-semibold" data-testid="zreport-credit-recoveries-cash">
+                {formatRs(z.creditRecoveriesCash)}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[var(--pos-muted)]">Udhar Wapsi (Card)</span>
+              <span className="font-semibold" data-testid="zreport-credit-recoveries-card">
+                {formatRs(z.creditRecoveriesCard)}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[var(--pos-muted)]">Udhar Wapsi (Online)</span>
+              <span className="font-semibold" data-testid="zreport-credit-recoveries-online">
+                {formatRs(z.creditRecoveriesOnline)}
+              </span>
+            </div>
+          </>
+        )}
 
         <div className="flex justify-between">
           <span className="text-[var(--pos-muted)]">Cash Refunds (from drawer)</span>
