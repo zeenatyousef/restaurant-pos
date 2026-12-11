@@ -5,7 +5,7 @@ const STORAGE_PREFIX = 'pos:active-cart';
 export const ACTIVE_CART_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 
 const VALID_ORDER_TYPES = ['dine_in', 'takeaway', 'delivery'];
-const VALID_PAYMENT_METHODS = ['cash', 'card', 'online'];
+const VALID_PAYMENT_METHODS = ['cash', 'card', 'online', 'credit'];
 
 export function getActiveCartStorageKey(user) {
   const id = user?.id != null && String(user.id).trim() !== '' ? String(user.id).trim() : '';
@@ -68,12 +68,18 @@ export function loadActiveCart(user, storage = defaultStorage(), now = Date.now(
     const paymentMethod = VALID_PAYMENT_METHODS.includes(parsed.paymentMethod)
       ? parsed.paymentMethod
       : 'cash';
+    const customerIdNum = Number(parsed.customerId);
+    const customerId =
+      paymentMethod === 'credit' && Number.isInteger(customerIdNum) && customerIdNum > 0
+        ? customerIdNum
+        : null;
 
     return {
       savedAt,
       items,
       orderType,
       tableNo: toText(parsed.tableNo),
+      customerId,
       customerName: toText(parsed.customerName),
       customerPhone: toText(parsed.customerPhone),
       deliveryAddress: toText(parsed.deliveryAddress),
@@ -100,6 +106,10 @@ export function saveActiveCart(user, state, storage = defaultStorage(), now = Da
       items,
       orderType: VALID_ORDER_TYPES.includes(state.orderType) ? state.orderType : 'dine_in',
       tableNo: toText(state.tableNo),
+      customerId:
+        state.paymentMethod === 'credit' && Number.isInteger(Number(state.customerId)) && Number(state.customerId) > 0
+          ? Number(state.customerId)
+          : null,
       customerName: toText(state.customerName),
       customerPhone: toText(state.customerPhone),
       deliveryAddress: toText(state.deliveryAddress),

@@ -17,6 +17,7 @@ import {
   Sun,
   TrendingUp,
   Undo2,
+  Users,
   UtensilsCrossed,
   WifiOff,
   X,
@@ -32,6 +33,7 @@ import {
   saveActiveCart,
 } from './activeCartStorage.js';
 import MenuScreen, { MenuSkeleton } from './components/MenuScreen.jsx';
+import CashierCustomersModal from './components/CashierCustomersModal.jsx';
 import OrderConfirmModal from './components/OrderConfirmModal.jsx';
 import { computeOrderPreviewTotals } from './orderPricing.js';
 import OrdersScreen from './components/OrdersScreen.jsx';
@@ -111,9 +113,9 @@ export default function PosPage({ user, onLogout }) {
 
   const toggleFullscreen = useCallback(() => {
     if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen?.().catch(() => {});
+      document.documentElement.requestFullscreen?.().catch(() => { });
     } else {
-      document.exitFullscreen?.().catch(() => {});
+      document.exitFullscreen?.().catch(() => { });
     }
   }, []);
 
@@ -124,6 +126,11 @@ export default function PosPage({ user, onLogout }) {
   const [customerName, setCustomerName] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('cash');
+  const [selectedCustomerId, setSelectedCustomerId] = useState(null);
+  const [customers, setCustomers] = useState([]);
+  const [customersLoading, setCustomersLoading] = useState(false);
+  const [customersModalOpen, setCustomersModalOpen] = useState(false);
+  const [hasAnyCustomerBalance, setHasAnyCustomerBalance] = useState(false);
   const [cashReceived, setCashReceived] = useState('');
   const [validationError, setValidationError] = useState('');
 
@@ -148,27 +155,52 @@ export default function PosPage({ user, onLogout }) {
     typeof navigator !== 'undefined' ? !navigator.onLine : false
   );
 
-  // Backend only lets admins cancel orders and read /api/settings
+  // Backend only lets admins cancel orders
   const isAdmin = api.getAuthUser()?.role === 'admin';
   const [billingRates, setBillingRates] = useState({
+    allow_credit: false,
     tax_percent: 0,
     service_charge_percent: 0,
     delivery_charge: 0,
   });
 
-  const refreshBillingRates = useCallback(async () => {
-    if (!isAdmin || typeof api.getSettings !== 'function') return;
+  const refreshPublicSettings = useCallback(async () => {
+    if (typeof api.getPublicSettings !== 'function') return;
     try {
-      const s = await api.getSettings();
+      const s = await api.getPublicSettings();
       setBillingRates({
-        tax_percent: Number(s?.tax_percent || 0),
-        service_charge_percent: Number(s?.service_charge_percent || 0),
-        delivery_charge: Number(s?.delivery_charge || 0),
+        allow_credit: Boolean(s?.allow_credit),
+        tax_percent: Number(s?.tax_percent) || 0,
+        service_charge_percent: Number(s?.service_charge_percent) || 0,
+        delivery_charge: Number(s?.delivery_charge) || 0,
       });
     } catch {
-      // Keep safe 0 defaults if settings fetch fails
+      // On any fetch error treat allow_credit as false (safe)
+      setBillingRates((prev) => ({ ...prev, allow_credit: false }));
     }
-  }, [isAdmin]);
+  }, []);
+
+  const refreshCustomers = useCallback(async () => {
+    if (typeof api.getCustomers !== 'function') return;
+    try {
+      setCustomersLoading(true);
+      const list = await api.getCustomers({ active: true });
+      const activeList = Array.isArray(list) ? list : [];
+      setCustomers(activeList);
+      setHasAnyCustomerBalance(activeList.some((c) => Number(c.balance || 0) > 0));
+    } catch {
+      // ignore non-fatal customer list error
+    } finally {
+      setCustomersLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!billingRates.allow_credit && paymentMethod === 'credit') {
+      setPaymentMethod('cash');
+      setSelectedCustomerId(null);
+    }
+  }, [billingRates.allow_credit, paymentMethod]);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 15000);
@@ -296,6 +328,7 @@ export default function PosPage({ user, onLogout }) {
             setCustomerPhone(restored.customerPhone);
             setDeliveryAddress(restored.deliveryAddress);
             setPaymentMethod(restored.paymentMethod);
+            setSelectedCustomerId(restored.customerId ?? null);
           } else {
             clearActiveCart(user);
           }
@@ -317,16 +350,21 @@ export default function PosPage({ user, onLogout }) {
     loadMenu();
     refreshFailedJobs();
     refreshOrdersAndSales();
-    refreshBillingRates();
-  }, [loadMenu, refreshFailedJobs, refreshOrdersAndSales, refreshBillingRates]);
+    refreshPublicSettings();
+    if (paymentMethod === 'credit') {
+      refreshCustomers();
+    }
+    refreshPublicSettings();
+    refreshCustomers();
+  }, [loadMenu, refreshFailedJobs, refreshOrdersAndSales, refreshPublicSettings, refreshCustomers]);
 
   useEffect(() => {
     const handleFocus = () => {
-      refreshBillingRates();
+      refreshPublicSettings();
     };
     window.addEventListener('focus', handleFocus);
     return () => window.removeEventListener('focus', handleFocus);
-  }, [refreshBillingRates]);
+  }, [refreshPublicSettings]);
 
   useEffect(() => {
     if (!mobileCartOpen) return;
@@ -369,10 +407,10 @@ export default function PosPage({ user, onLogout }) {
         return prev.map((line) =>
           line.key === newLine.key
             ? {
-                ...line,
-                qty: line.qty + (newLine.qty || 1),
-                notes: newLine.notes || line.notes,
-              }
+              ...line,
+              qty: line.qty + (newLine.qty || 1),
+              notes: newLine.notes || line.notes,
+            }
             : line
         );
       }
@@ -451,6 +489,7 @@ export default function PosPage({ user, onLogout }) {
     setCustomerPhone('');
     setCustomerName('');
     setDeliveryAddress('');
+    setSelectedCustomerId(null);
     setCashReceived('');
     setValidationError('');
   }, [user]);
@@ -478,10 +517,10 @@ export default function PosPage({ user, onLogout }) {
       orderType === 'dine_in' && tableNo.trim()
         ? `Table ${tableNo.trim()}`
         : orderType === 'dine_in'
-        ? `Hold #${nextHoldNo}`
-        : orderType === 'takeaway'
-        ? `Takeaway #${nextHoldNo}`
-        : `Delivery #${nextHoldNo}`;
+          ? `Hold #${nextHoldNo}`
+          : orderType === 'takeaway'
+            ? `Takeaway #${nextHoldNo}`
+            : `Delivery #${nextHoldNo}`;
 
     const snapshot = {
       id: Date.now(),
@@ -580,12 +619,13 @@ export default function PosPage({ user, onLogout }) {
       items: cart,
       orderType,
       tableNo,
+      customerId: selectedCustomerId,
       customerName,
       customerPhone,
       deliveryAddress,
       paymentMethod,
     });
-  }, [cart, orderType, tableNo, customerName, customerPhone, deliveryAddress, paymentMethod, user]);
+  }, [cart, orderType, tableNo, selectedCustomerId, customerName, customerPhone, deliveryAddress, paymentMethod, user]);
 
   const handleLogoutClick = useCallback(() => {
     clearActiveCart(user);
@@ -730,8 +770,11 @@ export default function PosPage({ user, onLogout }) {
     ) {
       return false;
     }
+    if (paymentMethod === 'credit' && !selectedCustomerId) {
+      return false;
+    }
     return true;
-  }, [cart.length, customerPhone, deliveryAddress, orderType, tableNo]);
+  }, [cart.length, customerPhone, deliveryAddress, orderType, paymentMethod, selectedCustomerId, tableNo]);
 
   const validateBeforeReview = useCallback(() => {
     setValidationError('');
@@ -767,6 +810,10 @@ export default function PosPage({ user, onLogout }) {
         return false;
       }
     }
+    if (paymentMethod === 'credit' && !selectedCustomerId) {
+      setValidationError('Please select a customer for Udhar order.');
+      return false;
+    }
     return true;
   }, [
     cart.length,
@@ -776,6 +823,7 @@ export default function PosPage({ user, onLogout }) {
     isOffline,
     orderType,
     paymentMethod,
+    selectedCustomerId,
     tableNo,
     total,
   ]);
@@ -867,14 +915,17 @@ export default function PosPage({ user, onLogout }) {
       table_no: orderType === 'dine_in' ? tableNo.trim() : null,
       ...(orderType === 'delivery'
         ? {
-            customer_name: customerName.trim() || null,
-            customer_phone: customerPhone.trim(),
-            delivery_address: deliveryAddress.trim(),
-          }
+          customer_name: customerName.trim() || null,
+          customer_phone: customerPhone.trim(),
+          delivery_address: deliveryAddress.trim(),
+        }
         : {}),
       discount: 0,
       payment_method: paymentMethod,
-            ...(paymentMethod === 'cash' && cashReceived !== '' && Number.isFinite(Number(cashReceived))
+      ...(paymentMethod === 'credit' && selectedCustomerId
+        ? { customer_id: selectedCustomerId }
+        : {}),
+      ...(paymentMethod === 'cash' && cashReceived !== '' && Number.isFinite(Number(cashReceived))
         ? { amount_received: Number(cashReceived) }
         : {}),
       items: cart.map((line) => ({
@@ -896,6 +947,9 @@ export default function PosPage({ user, onLogout }) {
       setReviewOpen(false);
       setValidationError(msg);
       showToast('error', msg);
+      if (msg.toLowerCase().includes('udhar')) {
+        refreshPublicSettings();
+      }
       placingRef.current = false;
       setPlacing(false);
       return;
@@ -931,6 +985,10 @@ export default function PosPage({ user, onLogout }) {
 
     refreshFailedJobs();
     refreshOrdersAndSales();
+    refreshPublicSettings();
+    if (paymentMethod === 'credit') {
+      refreshCustomers();
+    }
 
     // Read the order back to see how the receipt and kitchen slip printed
     try {
@@ -1066,8 +1124,7 @@ export default function PosPage({ user, onLogout }) {
       } catch (err) {
         showToast(
           'error',
-          `Order #${orderNo} ${label.toLowerCase()} failed: ${
-            err.message || 'Printer error'
+          `Order #${orderNo} ${label.toLowerCase()} failed: ${err.message || 'Printer error'
           }`
         );
       } finally {
@@ -1091,7 +1148,7 @@ export default function PosPage({ user, onLogout }) {
           api
             .getOrder(orderSuccess.id)
             .then(setOrderSuccess)
-            .catch(() => {});
+            .catch(() => { });
         }
       } catch (err) {
         showToast('error', `Retry failed: ${err.message || 'Printer error'}`);
@@ -1102,6 +1159,18 @@ export default function PosPage({ user, onLogout }) {
     },
     [orderSuccess, refreshFailedJobs, showToast]
   );
+
+  const handleCreateCustomerFromCart = useCallback(
+    async ({ name, phone }) => {
+      const created = await api.createCustomer({ name, phone });
+      await refreshCustomers();
+      return created;
+    },
+    [refreshCustomers]
+  );
+
+  const selectedCreditCustomer =
+    customers.find((c) => Number(c.id) === Number(selectedCustomerId)) || null;
 
   const cartPanelProps = {
     items: cart,
@@ -1135,7 +1204,20 @@ export default function PosPage({ user, onLogout }) {
       setValidationError('');
     },
     paymentMethod,
-    onPaymentMethodChange: setPaymentMethod,
+    onPaymentMethodChange: (val) => {
+      setPaymentMethod(val);
+      if (val !== 'credit') setSelectedCustomerId(null);
+      setValidationError('');
+    },
+    allowCredit: billingRates.allow_credit,
+    customers,
+    customersLoading,
+    selectedCustomerId,
+    onSelectCustomer: (cust) => {
+      setSelectedCustomerId(cust ? cust.id : null);
+      setValidationError('');
+    },
+    onCreateCustomer: handleCreateCustomerFromCart,
     cashReceived,
     onCashReceivedChange: setCashReceived,
     heldOrders,
@@ -1194,11 +1276,10 @@ export default function PosPage({ user, onLogout }) {
             <button
               type="button"
               onClick={() => setActiveView('menu')}
-              className={`h-11 px-3.5 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C] cursor-pointer ${
-                activeView === 'menu'
-                  ? 'bg-[#EA580C] text-white shadow-xs'
-                  : 'text-slate-300 hover:text-white'
-              }`}
+              className={`h-11 px-3.5 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C] cursor-pointer ${activeView === 'menu'
+                ? 'bg-[#EA580C] text-white shadow-xs'
+                : 'text-slate-300 hover:text-white'
+                }`}
             >
               <UtensilsCrossed className="w-4 h-4 shrink-0" />
               <span>Menu</span>
@@ -1206,11 +1287,10 @@ export default function PosPage({ user, onLogout }) {
             <button
               type="button"
               onClick={() => setActiveView('orders')}
-              className={`h-11 px-3.5 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C] cursor-pointer ${
-                activeView === 'orders'
-                  ? 'bg-[#EA580C] text-white shadow-xs'
-                  : 'text-slate-300 hover:text-white'
-              }`}
+              className={`h-11 px-3.5 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C] cursor-pointer ${activeView === 'orders'
+                ? 'bg-[#EA580C] text-white shadow-xs'
+                : 'text-slate-300 hover:text-white'
+                }`}
             >
               <ClipboardList className="w-4 h-4 shrink-0" />
               <span>Today&apos;s Orders</span>
@@ -1237,6 +1317,18 @@ export default function PosPage({ user, onLogout }) {
             </button>
           )}
 
+          {(billingRates.allow_credit || hasAnyCustomerBalance) && (
+            <button
+              type="button"
+              onClick={() => setCustomersModalOpen(true)}
+              className="min-h-[44px] text-xs sm:text-sm bg-slate-700 hover:bg-slate-600 text-white px-3.5 rounded-xl font-bold flex items-center gap-1.5 cursor-pointer shadow-sm transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
+              title="Udhar customers & wapsi"
+            >
+              <Users className="w-4 h-4 shrink-0" />
+              <span>Customers</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => { setOpenShiftModalOpen(true); }}
@@ -1252,7 +1344,7 @@ export default function PosPage({ user, onLogout }) {
               setCloseShiftResult(null);
               setCloseShiftPreview(null);
               setCloseShiftModalOpen(true);
-              api.getShiftPreview().then(setCloseShiftPreview).catch(() => {});
+              api.getShiftPreview().then(setCloseShiftPreview).catch(() => { });
             }}
             className="min-h-[44px] text-xs sm:text-sm bg-slate-700 hover:bg-slate-600 text-white px-3.5 rounded-xl font-bold flex items-center gap-1.5 cursor-pointer shadow-sm transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
             title="Close shift and print Z-report"
@@ -1340,11 +1432,10 @@ export default function PosPage({ user, onLogout }) {
       {toast && (
         <div
           role="status"
-          className={`fixed top-16 right-4 left-4 sm:left-auto z-[70] sm:max-w-md rounded-2xl px-4 py-3 shadow-xl border flex items-center justify-between gap-3 transition duration-150 ${
-            toast.type === 'error'
-              ? 'bg-[#DC2626] text-white border-red-700'
-              : 'bg-[#0F172A] text-white border-slate-700'
-          }`}
+          className={`fixed top-16 right-4 left-4 sm:left-auto z-[70] sm:max-w-md rounded-2xl px-4 py-3 shadow-xl border flex items-center justify-between gap-3 transition duration-150 ${toast.type === 'error'
+            ? 'bg-[#DC2626] text-white border-red-700'
+            : 'bg-[#0F172A] text-white border-slate-700'
+            }`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
             {toast.type === 'error' ? (
@@ -1385,11 +1476,10 @@ export default function PosPage({ user, onLogout }) {
       {orderSuccess && (
         <div
           role="status"
-          className={`px-4 sm:px-5 py-2.5 border-b flex flex-wrap items-center justify-between gap-3 shrink-0 ${
-            hasSuccessPrintFailure
-              ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-950 dark:text-amber-200'
-              : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-950 dark:text-emerald-200'
-          }`}
+          className={`px-4 sm:px-5 py-2.5 border-b flex flex-wrap items-center justify-between gap-3 shrink-0 ${hasSuccessPrintFailure
+            ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-950 dark:text-amber-200'
+            : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-950 dark:text-emerald-200'
+            }`}
         >
           <div className="flex flex-wrap items-center gap-2.5">
             <p className="text-sm font-bold">
@@ -1564,6 +1654,11 @@ export default function PosPage({ user, onLogout }) {
         items={cart}
         orderType={orderType}
         tableNo={tableNo}
+        customerName={
+          paymentMethod === 'credit'
+            ? selectedCreditCustomer?.name || ''
+            : customerName
+        }
         customerPhone={customerPhone}
         deliveryAddress={deliveryAddress}
         paymentMethod={paymentMethod}
@@ -1583,6 +1678,15 @@ export default function PosPage({ user, onLogout }) {
       <ChangePasswordModal
         open={changePasswordOpen}
         onClose={() => setChangePasswordOpen(false)}
+      />
+
+      <CashierCustomersModal
+        open={customersModalOpen}
+        onClose={() => {
+          setCustomersModalOpen(false);
+          refreshCustomers();
+        }}
+        onShowToast={showToast}
       />
 
       {/* Order placed / slip failed popup */}

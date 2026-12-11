@@ -5,7 +5,8 @@ import { computeOrderPreviewTotals } from '../pages/pos/orderPricing.js';
 import PosPage from '../pages/pos/PosPage.jsx';
 
 const mocks = vi.hoisted(() => ({
-  getSettings: vi.fn(),
+  getPublicSettings: vi.fn(),
+  getCustomers: vi.fn(),
   getMenu: vi.fn(),
   getOrders: vi.fn(),
   getFailedPrintJobs: vi.fn(),
@@ -14,8 +15,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../api', () => ({
   getLocalDateString: () => '2026-12-11',
   api: {
-    getAuthUser: () => ({ id: 1, name: 'Admin', username: 'admin', role: 'admin' }),
-    getSettings: (...args) => mocks.getSettings(...args),
+    getAuthUser: () => ({ id: 2, name: 'Cashier', username: 'cashier', role: 'cashier' }),
+    getPublicSettings: (...args) => mocks.getPublicSettings(...args),
+    getCustomers: (...args) => mocks.getCustomers(...args),
     getMenu: (...args) => mocks.getMenu(...args),
     getOrders: (...args) => mocks.getOrders(...args),
     getFailedPrintJobs: (...args) => mocks.getFailedPrintJobs(...args),
@@ -42,72 +44,84 @@ const sampleMenu = {
 };
 
 describe('computeOrderPreviewTotals', () => {
-  it('excludes delivery charge for dine_in and takeaway, includes it for delivery with tax', () => {
+  it('excludes delivery charge for dine_in and includes tax 5, service 10, delivery 150 on delivery', () => {
     const dineIn = computeOrderPreviewTotals({
       subtotal: 1000,
       orderType: 'dine_in',
-      taxPercent: 10,
-      serviceChargePercent: 5,
+      taxPercent: 5,
+      serviceChargePercent: 10,
       deliveryChargeRate: 150,
     });
-    expect(dineIn.taxAmount).toBe(100);
-    expect(dineIn.serviceCharge).toBe(50);
+    expect(dineIn.taxAmount).toBe(50);
+    expect(dineIn.serviceCharge).toBe(100);
     expect(dineIn.deliveryCharge).toBe(0);
     expect(dineIn.total).toBe(1150);
 
     const delivery = computeOrderPreviewTotals({
       subtotal: 1000,
       orderType: 'delivery',
-      taxPercent: 10,
-      serviceChargePercent: 5,
+      taxPercent: 5,
+      serviceChargePercent: 10,
       deliveryChargeRate: 150,
     });
-    expect(delivery.taxAmount).toBe(100);
-    expect(delivery.serviceCharge).toBe(50);
+    expect(delivery.taxAmount).toBe(50);
+    expect(delivery.serviceCharge).toBe(100);
     expect(delivery.deliveryCharge).toBe(150);
     expect(delivery.total).toBe(1300);
   });
 });
 
-describe('POS cart preview with delivery charge and tax', () => {
+describe('POS cart preview with /settings/public for cashier', () => {
   beforeEach(() => {
     localStorage.clear();
-    mocks.getSettings.mockReset().mockResolvedValue({
-      tax_percent: '10',
-      service_charge_percent: '5',
-      delivery_charge: '150',
+    mocks.getPublicSettings.mockReset().mockResolvedValue({
+      allow_credit: false,
+      tax_percent: 5,
+      service_charge_percent: 10,
+      delivery_charge: 150,
     });
+    mocks.getCustomers.mockReset().mockResolvedValue([]);
     mocks.getMenu.mockReset().mockResolvedValue(sampleMenu);
     mocks.getOrders.mockReset().mockResolvedValue([]);
     mocks.getFailedPrintJobs.mockReset().mockResolvedValue([]);
   });
 
-  it('shows tax, service charge, and delivery charge only on Delivery, defaulting Delivery to Online with updated total', async () => {
+  it('reads rates from /settings/public for cashier, computes tax/service/delivery & cash change', async () => {
     render(
       <MemoryRouter>
-        <PosPage user={{ id: 1, name: 'Admin', role: 'admin' }} onLogout={vi.fn()} />
+        <PosPage user={{ id: 2, name: 'Cashier', role: 'cashier' }} onLogout={vi.fn()} />
       </MemoryRouter>
     );
 
     const itemBtn = await screen.findByRole('button', { name: /Chicken Tikka/i });
     fireEvent.click(itemBtn);
 
-    // Dine-in: Subtotal 1,000, Tax 100, Service 50, no Delivery Charge, Total 1,150
-    expect(await screen.findByText('Tax (10%)')).toBeInTheDocument();
-    expect(screen.getByText('Service Charge (5%)')).toBeInTheDocument();
+    expect(await screen.findByText('Tax (5%)')).toBeInTheDocument();
+    expect(screen.getByText('Service Charge (10%)')).toBeInTheDocument();
     expect(screen.queryByText('Delivery Charge')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Place Order · Rs 1,150/i })).toBeInTheDocument();
 
-    // Cash change uses total 1,150
     const cashInput = screen.getByLabelText(/Amount Received/i);
     fireEvent.change(cashInput, { target: { value: '1500' } });
     expect(screen.getByText('Change to Return')).toBeInTheDocument();
     expect(screen.getByText('Rs 350')).toBeInTheDocument();
 
-    // Switch to Delivery: defaults to Online and adds Delivery Charge Rs 150 -> Total Rs 1,300
     fireEvent.click(screen.getByRole('button', { name: 'Delivery' }));
     expect(screen.getByText('Delivery Charge')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Place Order · Rs 1,300/i })).toBeInTheDocument();
     expect(screen.queryByLabelText(/Amount Received/i)).not.toBeInTheDocument();
+  });
+
+  it('defaults missing /settings/public fields to 0', async () => {
+    mocks.getPublicSettings.mockResolvedValue({ allow_credit: false });
+    render(
+      <MemoryRouter>
+        <PosPage user={{ id: 2, name: 'Cashier', role: 'cashier' }} onLogout={vi.fn()} />
+      </MemoryRouter>
+    );
+
+    const itemBtn = await screen.findByRole('button', { name: /Chicken Tikka/i });
+    fireEvent.click(itemBtn);
+    expect(await screen.findByRole('button', { name: /Place Order · Rs 1,000/i })).toBeInTheDocument();
   });
 });

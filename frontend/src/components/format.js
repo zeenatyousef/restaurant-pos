@@ -34,6 +34,7 @@ export function formatPaymentMethod(method) {
   if (m === 'cash') return 'Cash';
   if (m === 'card') return 'Card';
   if (m === 'online') return 'Online';
+  if (m === 'credit') return 'Udhar';
   return method || '-';
 }
 

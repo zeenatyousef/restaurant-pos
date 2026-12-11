@@ -94,7 +94,31 @@ const mockPurchasesList = [
 }));
 
 const mockExpenses = initialExpenses.map((e) => ({ ...e }));
-let mockSettings = { ...initialSettings };
+let mockSettings = {
+  ...initialSettings,
+  allow_credit: initialSettings.allow_credit === true || initialSettings.allow_credit === 'true',
+};
+const mockCustomers = [
+  {
+    id: 1,
+    name: 'Haji Akram',
+    phone: '0300-1112233',
+    credit_limit: null,
+    is_active: true,
+    created_at: '2026-12-01T10:00:00Z',
+    created_by: 1,
+  },
+  {
+    id: 2,
+    name: 'Tariq Mahmood',
+    phone: '0321-4445566',
+    credit_limit: 5000,
+    is_active: true,
+    created_at: '2026-12-02T12:00:00Z',
+    created_by: 1,
+  },
+];
+const mockCustomerPayments = [];
 const mockUsers = initialUsers.map((u) => ({ ...u }));
 const mockUserPasswords = new Map(
   mockUsers.map((u) => [Number(u.id), u.role === 'admin' ? 'admin123' : 'cashier123'])
@@ -344,6 +368,34 @@ function mockCreateOrder(payload) {
   const deliveryCharge = payload.order_type === 'delivery' ? deliveryRate : 0;
   const total = Math.round((taxable + taxAmount + serviceCharge + deliveryCharge) * 100) / 100;
 
+  let creditCustomer = null;
+  if (payload.payment_method === 'credit') {
+    const creditOn = mockSettings.allow_credit === true || mockSettings.allow_credit === 'true';
+    if (!creditOn) {
+      return Promise.reject(new Error('Udhar (credit) is turned off'));
+    }
+    const cid = Number(payload.customer_id);
+    creditCustomer = mockCustomers.find((c) => Number(c.id) === cid);
+    if (!creditCustomer) {
+      return Promise.reject(new Error('Customer not found'));
+    }
+    if (!creditCustomer.is_active) {
+      return Promise.reject(new Error('Customer is inactive and cannot place credit orders'));
+    }
+    const bal = computeMockCustomerSummary(creditCustomer.id).balance;
+    if (
+      creditCustomer.credit_limit !== null &&
+      creditCustomer.credit_limit > 0 &&
+      bal + total > creditCustomer.credit_limit
+    ) {
+      return Promise.reject(
+        new Error(
+          `Credit limit exceeded for ${creditCustomer.name} (limit: Rs ${creditCustomer.credit_limit}, balance: Rs ${bal}, order total: Rs ${total})`
+        )
+      );
+    }
+  }
+
   const created = {
     id: nextId,
     order_date: orderDate,
@@ -351,6 +403,12 @@ function mockCreateOrder(payload) {
     serial_no: nextSerialNo++,
     order_type: payload.order_type,
     table_no: payload.order_type === 'dine_in' ? payload.table_no || null : null,
+    customer_id: creditCustomer ? creditCustomer.id : null,
+    customer_name: creditCustomer
+      ? creditCustomer.name
+      : payload.customer_name
+      ? String(payload.customer_name).trim()
+      : null,
     customer_phone:
       payload.order_type === 'delivery' ? payload.customer_phone || null : null,
     delivery_address:
@@ -364,9 +422,12 @@ function mockCreateOrder(payload) {
     delivery_charge: deliveryCharge,
     total,
     amount_received:
-      payload.amount_received === undefined ? null : Number(payload.amount_received),
+      payload.payment_method === 'credit' || payload.amount_received === undefined
+        ? null
+        : Number(payload.amount_received),
     payment_method: payload.payment_method || 'cash',
-    payment_status: payload.payment_method ? 'paid' : 'unpaid',
+    payment_status:
+      payload.payment_method && payload.payment_method !== 'credit' ? 'paid' : 'unpaid',
     created_by: authUser?.id || null,
     cashier_name: authUser?.name || authUser?.username || 'Cashier',
     created_at: new Date().toISOString(),
@@ -1103,7 +1164,175 @@ function mockGetPurchaseItemsReport({ month, from, to } = {}) {
   );
 }
 
+function computeMockCustomerSummary(customerId) {
+  const creditOrdersTotal = mockOrders
+    .filter(
+      (o) =>
+        Number(o.customer_id) === Number(customerId) &&
+        o.payment_method === 'credit' &&
+        o.status !== 'cancelled'
+    )
+    .reduce((sum, o) => sum + Number(o.total || 0), 0);
+  const paymentsTotal = mockCustomerPayments
+    .filter((p) => Number(p.customer_id) === Number(customerId) && !p.voided_at)
+    .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+  const balance = Math.round((creditOrdersTotal - paymentsTotal) * 100) / 100;
+  return {
+    credit_orders_total: Math.round(creditOrdersTotal * 100) / 100,
+    payments_total: Math.round(paymentsTotal * 100) / 100,
+    balance,
+  };
+}
+
+function mockGetCustomers({ active, q } = {}) {
+  let list = mockCustomers.map((c) => ({ ...c, ...computeMockCustomerSummary(c.id) }));
+  if (active === true || active === 'true') list = list.filter((c) => c.is_active);
+  if (active === false || active === 'false') list = list.filter((c) => !c.is_active);
+  if (q && String(q).trim()) {
+    const needle = String(q).trim().toLowerCase();
+    list = list.filter(
+      (c) =>
+        c.name.toLowerCase().includes(needle) ||
+        c.phone.toLowerCase().includes(needle)
+    );
+  }
+  list.sort((a, b) => b.balance - a.balance || a.name.localeCompare(b.name));
+  return wait(list);
+}
+
+function mockCreateCustomer(payload = {}) {
+  const name = String(payload.name || '').trim();
+  const phone = String(payload.phone || '').trim();
+  if (!name) return Promise.reject(new Error('name is required'));
+  if (!phone) return Promise.reject(new Error('phone is required'));
+  if (authUser?.role !== 'admin' && payload.credit_limit !== undefined && payload.credit_limit !== null && payload.credit_limit !== '') {
+    return Promise.reject(new Error('Only admin can set a credit limit'));
+  }
+  if (mockCustomers.some((c) => c.is_active && c.phone === phone)) {
+    return Promise.reject(new Error('An active customer with this phone number already exists'));
+  }
+  const limitNum =
+    authUser?.role === 'admin' && payload.credit_limit !== undefined && payload.credit_limit !== null && payload.credit_limit !== ''
+      ? Number(payload.credit_limit)
+      : null;
+  const created = {
+    id: nextMockId(mockCustomers),
+    name,
+    phone,
+    credit_limit: limitNum && limitNum > 0 ? limitNum : null,
+    is_active: true,
+    created_at: new Date().toISOString(),
+    created_by: authUser?.id || 1,
+  };
+  mockCustomers.push(created);
+  return wait({ ...created, credit_orders_total: 0, payments_total: 0, balance: 0 });
+}
+
+function mockUpdateCustomer(id, payload = {}) {
+  const target = mockCustomers.find((c) => Number(c.id) === Number(id));
+  if (!target) return Promise.reject(new Error('Customer not found'));
+  if (payload.name !== undefined) target.name = String(payload.name).trim();
+  if (payload.phone !== undefined) target.phone = String(payload.phone).trim();
+  if (payload.credit_limit !== undefined) {
+    const n = payload.credit_limit === null || payload.credit_limit === '' ? null : Number(payload.credit_limit);
+    target.credit_limit = n && n > 0 ? n : null;
+  }
+  if (payload.is_active !== undefined) target.is_active = Boolean(payload.is_active);
+  return wait({ ...target, ...computeMockCustomerSummary(target.id) });
+}
+
+function mockGetCustomer(id) {
+  const target = mockCustomers.find((c) => Number(c.id) === Number(id));
+  if (!target) return Promise.reject(new Error('Customer not found'));
+  const credit_orders = mockOrders
+    .filter((o) => Number(o.customer_id) === Number(id) && o.payment_method === 'credit')
+    .sort((a, b) => Number(b.id) - Number(a.id))
+    .map(cloneOrder);
+  const payments = mockCustomerPayments
+    .filter((p) => Number(p.customer_id) === Number(id))
+    .sort((a, b) => Number(b.id) - Number(a.id))
+    .map((p) => ({ ...p }));
+  return wait({ ...target, ...computeMockCustomerSummary(target.id), credit_orders, payments });
+}
+
+function mockRecordCustomerPayment(customerId, payload = {}) {
+  const target = mockCustomers.find((c) => Number(c.id) === Number(customerId));
+  if (!target) return Promise.reject(new Error('Customer not found'));
+  const amount = Number(payload.amount);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return Promise.reject(new Error('amount must be greater than 0'));
+  }
+  const summary = computeMockCustomerSummary(customerId);
+  if (summary.balance <= 0) {
+    return Promise.reject(new Error('Customer has no remaining balance to collect'));
+  }
+  if (amount > summary.balance) {
+    return Promise.reject(
+      new Error(`Payment amount (Rs ${amount}) cannot exceed remaining balance (Rs ${summary.balance})`)
+    );
+  }
+  const openShift = mockShifts.find((s) => s.status === 'open') || mockShifts[mockShifts.length - 1];
+  const payment = {
+    id: nextMockId(mockCustomerPayments),
+    customer_id: Number(customerId),
+    amount,
+    method: payload.method || 'cash',
+    note: payload.note ? String(payload.note).trim() : null,
+    shift_id: openShift?.id || 1,
+    created_by: authUser?.id || 1,
+    created_by_name: authUser?.name || 'Staff',
+    created_at: new Date().toISOString(),
+    voided_at: null,
+    voided_by: null,
+  };
+  mockCustomerPayments.push(payment);
+  return wait({
+    payment,
+    customer_id: Number(customerId),
+    balance_before: summary.balance,
+    balance_after: Math.round((summary.balance - amount) * 100) / 100,
+  });
+}
+
+function mockVoidCustomerPayment(paymentId) {
+  const p = mockCustomerPayments.find((row) => Number(row.id) === Number(paymentId));
+  if (!p) return Promise.reject(new Error('Payment not found'));
+  if (p.voided_at) return Promise.reject(new Error('Payment is already voided'));
+  const openShift = mockShifts.find((s) => s.status === 'open');
+  if (!openShift || openShift.id !== p.shift_id) {
+    return Promise.reject(new Error('Payment belongs to a closed shift'));
+  }
+  p.voided_at = new Date().toISOString();
+  p.voided_by = authUser?.id || 1;
+  return wait({ payment: { ...p }, balance_after: computeMockCustomerSummary(p.customer_id).balance });
+}
+
+function mockGetCreditReport({ as_of } = {}) {
+  const customers = mockCustomers
+    .map((c) => {
+      const summary = computeMockCustomerSummary(c.id);
+      return {
+        id: c.id,
+        name: c.name,
+        phone: c.phone,
+        credit_limit: c.credit_limit,
+        is_active: c.is_active,
+        ...summary,
+        oldest_credit_order_date: null,
+        last_payment_date: null,
+      };
+    })
+    .filter((c) => c.balance > 0)
+    .sort((a, b) => b.balance - a.balance || a.name.localeCompare(b.name));
+  const outstanding_total = Math.round(customers.reduce((s, c) => s + c.balance, 0) * 100) / 100;
+  return wait({ as_of: as_of || null, outstanding_total, customers_count: customers.length, customers });
+}
+
 function mockUpdateSettings(payload) {
+  const nextAllowCredit =
+    payload?.allow_credit === undefined
+      ? Boolean(mockSettings.allow_credit)
+      : Boolean(payload.allow_credit);
   mockSettings = {
     ...mockSettings,
     ...payload,
@@ -1113,6 +1342,7 @@ function mockUpdateSettings(payload) {
       Number(payload?.service_charge_percent ?? mockSettings.service_charge_percent) || 0
     ),
     delivery_charge: Math.max(0, Number(payload?.delivery_charge ?? mockSettings.delivery_charge) || 0),
+    allow_credit: nextAllowCredit,
   };
   return wait({ ...mockSettings });
 }
@@ -1530,6 +1760,65 @@ export const api = {
     USE_MOCK ? mockCreateExpense(payload) : request('POST', '/expenses', payload),
   deleteExpense: (id) =>
     USE_MOCK ? mockDeleteExpense(id) : request('DELETE', `/expenses/${id}`),
+  getPublicSettings: () =>
+    USE_MOCK
+      ? wait({
+          allow_credit:
+            mockSettings.allow_credit === true || mockSettings.allow_credit === 'true',
+          tax_percent: Math.max(0, Number(mockSettings.tax_percent) || 0),
+          service_charge_percent: Math.max(
+            0,
+            Number(mockSettings.service_charge_percent) || 0
+          ),
+          delivery_charge: Math.max(0, Number(mockSettings.delivery_charge) || 0),
+        })
+      : request('GET', '/settings/public'),
+  getCustomers: (params = {}) => {
+    if (USE_MOCK) return mockGetCustomers(params);
+    const qs = new URLSearchParams();
+    if (params.active !== undefined && params.active !== '') qs.set('active', String(params.active));
+    if (params.q !== undefined && String(params.q).trim() !== '') qs.set('q', String(params.q).trim());
+    const query = qs.toString();
+    return request('GET', `/customers${query ? `?${query}` : ''}`);
+  },
+  createCustomer: (payload) =>
+    USE_MOCK ? mockCreateCustomer(payload) : request('POST', '/customers', payload),
+  updateCustomer: (id, payload) =>
+    USE_MOCK ? mockUpdateCustomer(id, payload) : request('PATCH', `/customers/${id}`, payload),
+  getCustomer: (id) =>
+    USE_MOCK ? mockGetCustomer(id) : request('GET', `/customers/${id}`),
+  recordCustomerPayment: (customerId, payload) =>
+    USE_MOCK
+      ? mockRecordCustomerPayment(customerId, payload)
+      : request('POST', `/customers/${customerId}/payments`, payload),
+  voidCustomerPayment: (paymentId) =>
+    USE_MOCK
+      ? mockVoidCustomerPayment(paymentId)
+      : request('POST', `/customers/payments/${paymentId}/void`),
+  getCreditReport: (params = {}) => {
+    if (USE_MOCK) return mockGetCreditReport(params);
+    const qs = new URLSearchParams();
+    if (params.as_of) qs.set('as_of', params.as_of);
+    const query = qs.toString();
+    return request('GET', `/reports/credit${query ? `?${query}` : ''}`);
+  },
+  downloadCreditLedgerCsv: async (params = {}) => {
+    if (USE_MOCK) {
+      return 'entry_date,entry_type,reference_id,order_no,customer_id,customer_name,amount,method,note\n';
+    }
+    const qs = new URLSearchParams({ type: 'credit_ledger' });
+    if (params.from) qs.set('from', params.from);
+    if (params.to) qs.set('to', params.to);
+    if (params.customer_id) qs.set('customer_id', String(params.customer_id));
+    const token = authToken || localStorage.getItem(TOKEN_STORAGE_KEY);
+    const res = await fetch(`/api/reports/export?${qs.toString()}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      throw new Error('Failed to export credit ledger CSV');
+    }
+    return res.text();
+  },
   getSettings: () =>
     USE_MOCK ? wait({ ...mockSettings }) : request('GET', '/settings'),
   updateSettings: (payload) =>

@@ -21,6 +21,7 @@ export default function SettingsPage() {
     tax_percent: '0',
     service_charge_percent: '0',
     delivery_charge: '0',
+    allow_credit: false,
     cashier_printer: '',
     kitchen_printer_ip: '',
   });
@@ -43,6 +44,7 @@ export default function SettingsPage() {
           tax_percent: String(data.tax_percent ?? 0),
           service_charge_percent: String(data.service_charge_percent ?? 0),
           delivery_charge: String(data.delivery_charge ?? 0),
+          allow_credit: data.allow_credit === true || data.allow_credit === 'true',
           cashier_printer: data.cashier_printer || '',
           kitchen_printer_ip: data.kitchen_printer_ip || '',
         });
@@ -92,6 +94,7 @@ export default function SettingsPage() {
         tax_percent: tax,
         service_charge_percent: service,
         delivery_charge: delivery,
+        allow_credit: Boolean(form.allow_credit),
         cashier_printer: form.cashier_printer.trim(),
         kitchen_printer_ip: form.kitchen_printer_ip.trim(),
       });
@@ -225,6 +228,40 @@ export default function SettingsPage() {
                 setForm((p) => ({ ...p, delivery_charge: e.target.value }))
               }
             />
+          </div>
+
+          <div className="mt-4 pt-4 border-t border-[var(--pos-border)] flex items-center justify-between gap-4 rounded-xl bg-[var(--pos-surface)] p-3.5 border border-[var(--pos-border)]">
+            <div className="min-w-0">
+              <label
+                htmlFor="set-allow-credit"
+                className="text-sm font-bold text-[var(--pos-text)] cursor-pointer"
+              >
+                Udhar (Pay Later) ON/OFF
+              </label>
+              <p className="text-xs text-[var(--pos-muted)] mt-0.5">
+                OFF = no new udhar orders; old balances and wapsi still work.
+              </p>
+            </div>
+            <button
+              id="set-allow-credit"
+              type="button"
+              role="switch"
+              aria-checked={Boolean(form.allow_credit)}
+              onClick={() =>
+                setForm((p) => ({ ...p, allow_credit: !p.allow_credit }))
+              }
+              className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C] ${
+                form.allow_credit
+                  ? 'bg-[#EA580C]'
+                  : 'bg-slate-300 dark:bg-slate-600'
+              }`}
+            >
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${
+                  form.allow_credit ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
           </div>
         </Card>
 

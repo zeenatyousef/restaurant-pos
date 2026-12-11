@@ -26,6 +26,8 @@ const NAV_ITEMS = [
   { to: '/admin/menu', label: 'Menu & Deals', Icon: UtensilsCrossed },
   { to: '/admin/purchases', label: 'Purchases & Expenses', Icon: ShoppingCart },
   { to: '/admin/sales', label: 'Sales History', Icon: Receipt },
+  { to: '/admin/customers', label: 'Customers (Udhar)', Icon: Users },
+  { to: '/admin/credit-report', label: 'Udhar Report', Icon: Clock },
   { to: '/admin/reports', label: 'Monthly Report', Icon: BarChart3 },
   { to: '/admin/settings', label: 'Settings', Icon: Settings },
   { to: '/admin/users', label: 'Users', Icon: Users },

@@ -496,7 +496,9 @@ export default function OrdersScreen({
                           </span>
                           <span>·</span>
                           <span className="capitalize font-medium text-[var(--pos-text)]">
-                            {order.payment_status === 'paid'
+                            {order.payment_method === 'credit'
+                              ? `UDHAR${order.customer_name ? ` – ${order.customer_name}` : ''}`
+                              : order.payment_status === 'paid'
                               ? `${order.payment_method || 'cash'} · Paid`
                               : order.payment_status === 'refunded'
                               ? `${order.payment_method || 'cash'} · Refunded`
