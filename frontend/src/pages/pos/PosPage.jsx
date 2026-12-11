@@ -33,6 +33,7 @@ import {
 } from './activeCartStorage.js';
 import MenuScreen, { MenuSkeleton } from './components/MenuScreen.jsx';
 import OrderConfirmModal from './components/OrderConfirmModal.jsx';
+import { computeOrderPreviewTotals } from './orderPricing.js';
 import OrdersScreen from './components/OrdersScreen.jsx';
 import SuccessModal from './components/SuccessModal.jsx';
 import { useTheme } from './useTheme.js';
@@ -147,8 +148,27 @@ export default function PosPage({ user, onLogout }) {
     typeof navigator !== 'undefined' ? !navigator.onLine : false
   );
 
-  // Backend only lets admins cancel orders
+  // Backend only lets admins cancel orders and read /api/settings
   const isAdmin = api.getAuthUser()?.role === 'admin';
+  const [billingRates, setBillingRates] = useState({
+    tax_percent: 0,
+    service_charge_percent: 0,
+    delivery_charge: 0,
+  });
+
+  const refreshBillingRates = useCallback(async () => {
+    if (!isAdmin || typeof api.getSettings !== 'function') return;
+    try {
+      const s = await api.getSettings();
+      setBillingRates({
+        tax_percent: Number(s?.tax_percent || 0),
+        service_charge_percent: Number(s?.service_charge_percent || 0),
+        delivery_charge: Number(s?.delivery_charge || 0),
+      });
+    } catch {
+      // Keep safe 0 defaults if settings fetch fails
+    }
+  }, [isAdmin]);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 15000);
@@ -297,7 +317,16 @@ export default function PosPage({ user, onLogout }) {
     loadMenu();
     refreshFailedJobs();
     refreshOrdersAndSales();
-  }, [loadMenu, refreshFailedJobs, refreshOrdersAndSales]);
+    refreshBillingRates();
+  }, [loadMenu, refreshFailedJobs, refreshOrdersAndSales, refreshBillingRates]);
+
+  useEffect(() => {
+    const handleFocus = () => {
+      refreshBillingRates();
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
+  }, [refreshBillingRates]);
 
   useEffect(() => {
     if (!mobileCartOpen) return;
@@ -673,7 +702,19 @@ export default function PosPage({ user, onLogout }) {
     [cart]
   );
 
-  const total = subtotal;
+  const pricing = useMemo(
+    () =>
+      computeOrderPreviewTotals({
+        subtotal,
+        orderType,
+        taxPercent: billingRates.tax_percent,
+        serviceChargePercent: billingRates.service_charge_percent,
+        deliveryChargeRate: billingRates.delivery_charge,
+      }),
+    [billingRates, orderType, subtotal]
+  );
+
+  const total = pricing.total;
 
   const totalQty = useMemo(
     () => cart.reduce((sum, line) => sum + line.qty, 0),
@@ -1065,6 +1106,11 @@ export default function PosPage({ user, onLogout }) {
   const cartPanelProps = {
     items: cart,
     subtotal,
+    taxPercent: pricing.taxPercent,
+    taxAmount: pricing.taxAmount,
+    serviceChargePercent: pricing.serviceChargePercent,
+    serviceCharge: pricing.serviceCharge,
+    deliveryCharge: pricing.deliveryCharge,
     total,
     orderType,
     onOrderTypeChange: handleOrderTypeChange,
@@ -1522,6 +1568,11 @@ export default function PosPage({ user, onLogout }) {
         deliveryAddress={deliveryAddress}
         paymentMethod={paymentMethod}
         subtotal={subtotal}
+        taxPercent={pricing.taxPercent}
+        taxAmount={pricing.taxAmount}
+        serviceChargePercent={pricing.serviceChargePercent}
+        serviceCharge={pricing.serviceCharge}
+        deliveryCharge={pricing.deliveryCharge}
         total={total}
         cashReceived={cashReceived}
         submitting={placing}

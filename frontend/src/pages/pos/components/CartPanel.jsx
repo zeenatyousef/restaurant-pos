@@ -41,6 +41,11 @@ const QUICK_NOTES = ['No onion', 'Extra spicy', 'Less oil', 'Raita sep.'];
 export default function CartPanel({
   items,
   subtotal,
+  taxPercent = 0,
+  taxAmount = 0,
+  serviceChargePercent = 0,
+  serviceCharge = 0,
+  deliveryCharge = 0,
   total,
   orderType,
   onOrderTypeChange,
@@ -593,6 +598,33 @@ export default function CartPanel({
             {formatPrice(subtotal)}
           </span>
         </div>
+
+        {taxAmount > 0 && (
+          <div className="flex items-center justify-between text-sm text-[var(--pos-muted)]">
+            <span>Tax ({taxPercent}%)</span>
+            <span className="font-semibold text-[var(--pos-text)]">
+              {formatPrice(taxAmount)}
+            </span>
+          </div>
+        )}
+
+        {serviceCharge > 0 && (
+          <div className="flex items-center justify-between text-sm text-[var(--pos-muted)]">
+            <span>Service Charge ({serviceChargePercent}%)</span>
+            <span className="font-semibold text-[var(--pos-text)]">
+              {formatPrice(serviceCharge)}
+            </span>
+          </div>
+        )}
+
+        {orderType === 'delivery' && deliveryCharge > 0 && (
+          <div className="flex items-center justify-between text-sm text-[var(--pos-muted)]">
+            <span>Delivery Charge</span>
+            <span className="font-semibold text-[var(--pos-text)]">
+              {formatPrice(deliveryCharge)}
+            </span>
+          </div>
+        )}
 
         <div className="flex items-baseline justify-between pt-1.5 border-t border-[var(--pos-border)]">
           <span className="text-base font-bold text-[var(--pos-text)]">Total</span>

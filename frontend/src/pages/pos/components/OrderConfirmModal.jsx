@@ -31,6 +31,11 @@ export default function OrderConfirmModal({
   deliveryAddress,
   paymentMethod,
   subtotal,
+  taxPercent = 0,
+  taxAmount = 0,
+  serviceChargePercent = 0,
+  serviceCharge = 0,
+  deliveryCharge = 0,
   total,
   cashReceived,
   submitting,
@@ -166,6 +171,30 @@ export default function OrderConfirmModal({
                 {formatPrice(subtotal)}
               </span>
             </div>
+            {taxAmount > 0 && (
+              <div className="flex justify-between text-[var(--pos-muted)]">
+                <span>Tax ({taxPercent}%)</span>
+                <span className="font-semibold text-[var(--pos-text)]">
+                  {formatPrice(taxAmount)}
+                </span>
+              </div>
+            )}
+            {serviceCharge > 0 && (
+              <div className="flex justify-between text-[var(--pos-muted)]">
+                <span>Service Charge ({serviceChargePercent}%)</span>
+                <span className="font-semibold text-[var(--pos-text)]">
+                  {formatPrice(serviceCharge)}
+                </span>
+              </div>
+            )}
+            {orderType === 'delivery' && deliveryCharge > 0 && (
+              <div className="flex justify-between text-[var(--pos-muted)]">
+                <span>Delivery Charge</span>
+                <span className="font-semibold text-[var(--pos-text)]">
+                  {formatPrice(deliveryCharge)}
+                </span>
+              </div>
+            )}
             <div className="flex justify-between items-baseline text-lg font-extrabold text-[var(--pos-text)] pt-2 border-t border-[var(--pos-border)]">
               <span>Total (Preview)</span>
               <span className="text-2xl text-[#EA580C]">{formatPrice(total)}</span>
