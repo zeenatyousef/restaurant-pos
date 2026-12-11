@@ -200,7 +200,15 @@ export function buildReceiptFormatted(order = {}, settings = {}) {
     hasPaymentSection = true;
   }
 
-  if (isPaid && order.payment_method) {
+  const isCredit = String(order.payment_method || '').trim().toLowerCase() === 'credit';
+  if (isCredit) {
+    pushLine('UDHAR / CREDIT', { bold: true, size: 'normal' });
+    const custName = toAscii(order.customer_name || '').trim();
+    if (custName) {
+      pushLine(`Customer: ${custName}`.slice(0, SLIP_WIDTH));
+    }
+    hasPaymentSection = true;
+  } else if (isPaid && order.payment_method) {
     const payMethod = toAscii(order.payment_method).toUpperCase();
     pushLine(`Payment: ${payMethod}`);
     hasPaymentSection = true;
