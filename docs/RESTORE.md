@@ -24,7 +24,7 @@ $PG_BIN = (Get-ChildItem "C:\Program Files\PostgreSQL\*\bin" | Sort-Object FullN
 & "$PG_BIN\pg_restore.exe" -U postgres -h 127.0.0.1 -p 5432 -d restaurant_pos_restore_check --no-owner --no-privileges "C:\restaurant-pos-backups\restaurant_pos_2026-12-03_0300.dump"
 
 # 2. Check row counts across core tables (compare against source DB)
-& "$PG_BIN\psql.exe" -U postgres -h 127.0.0.1 -p 5432 -d restaurant_pos_restore_check -c "SELECT (SELECT COUNT(*) FROM orders) AS orders, (SELECT COUNT(*) FROM order_items) AS order_items, (SELECT COUNT(*) FROM purchases) AS purchases, (SELECT COUNT(*) FROM expenses) AS expenses, (SELECT COUNT(*) FROM shifts) AS shifts, (SELECT COUNT(*) FROM users) AS users;"
+& "$PG_BIN\psql.exe" -U postgres -h 127.0.0.1 -p 5432 -d restaurant_pos_restore_check -c "SELECT (SELECT COUNT(*) FROM orders) AS orders, (SELECT COUNT(*) FROM order_items) AS order_items, (SELECT COUNT(*) FROM purchases) AS purchases, (SELECT COUNT(*) FROM expenses) AS expenses, (SELECT COUNT(*) FROM shifts) AS shifts, (SELECT COUNT(*) FROM users) AS users, (SELECT COUNT(*) FROM customers) AS customers, (SELECT COUNT(*) FROM customer_payments) AS customer_payments;"
 
 # 3. Drop the scratch DB when satisfied
 & "$PG_BIN\dropdb.exe" -U postgres -h 127.0.0.1 -p 5432 restaurant_pos_restore_check
@@ -45,7 +45,9 @@ SELECT (SELECT COUNT(*) FROM orders) AS orders,
        (SELECT COUNT(*) FROM purchases) AS purchases,
        (SELECT COUNT(*) FROM expenses) AS expenses,
        (SELECT COUNT(*) FROM shifts) AS shifts,
-       (SELECT COUNT(*) FROM users) AS users;"
+       (SELECT COUNT(*) FROM users) AS users,
+       (SELECT COUNT(*) FROM customers) AS customers,
+       (SELECT COUNT(*) FROM customer_payments) AS customer_payments;"
 
 dropdb -U postgres -h 127.0.0.1 -p 5432 restaurant_pos_restore_check
 unset PGPASSWORD
@@ -83,12 +85,12 @@ pg_restore -U postgres -h 127.0.0.1 -p 5432 -d restaurant_pos --no-owner --no-pr
 ### Step C: Verify the restored data & schema
 ```powershell
 # PowerShell
-& "$PG_BIN\psql.exe" -U postgres -h 127.0.0.1 -p 5432 -d restaurant_pos -c "SELECT (SELECT COUNT(*) FROM orders) AS orders, (SELECT COUNT(*) FROM order_items) AS order_items, (SELECT COUNT(*) FROM purchases) AS purchases, (SELECT COUNT(*) FROM expenses) AS expenses, (SELECT COUNT(*) FROM shifts) AS shifts, (SELECT COUNT(*) FROM users) AS users, (SELECT COUNT(*) FROM categories) AS categories, (SELECT COUNT(*) FROM menu_items) AS menu_items;"
+& "$PG_BIN\psql.exe" -U postgres -h 127.0.0.1 -p 5432 -d restaurant_pos -c "SELECT (SELECT COUNT(*) FROM orders) AS orders, (SELECT COUNT(*) FROM order_items) AS order_items, (SELECT COUNT(*) FROM purchases) AS purchases, (SELECT COUNT(*) FROM expenses) AS expenses, (SELECT COUNT(*) FROM shifts) AS shifts, (SELECT COUNT(*) FROM users) AS users, (SELECT COUNT(*) FROM customers) AS customers, (SELECT COUNT(*) FROM customer_payments) AS customer_payments, (SELECT COUNT(*) FROM categories) AS categories, (SELECT COUNT(*) FROM menu_items) AS menu_items;"
 Remove-Item Env:PGPASSWORD
 ```
 ```bash
 # bash
-psql -U postgres -h 127.0.0.1 -p 5432 -d restaurant_pos -c "SELECT (SELECT COUNT(*) FROM orders) AS orders, (SELECT COUNT(*) FROM order_items) AS order_items, (SELECT COUNT(*) FROM purchases) AS purchases, (SELECT COUNT(*) FROM expenses) AS expenses, (SELECT COUNT(*) FROM shifts) AS shifts, (SELECT COUNT(*) FROM users) AS users, (SELECT COUNT(*) FROM categories) AS categories, (SELECT COUNT(*) FROM menu_items) AS menu_items;"
+psql -U postgres -h 127.0.0.1 -p 5432 -d restaurant_pos -c "SELECT (SELECT COUNT(*) FROM orders) AS orders, (SELECT COUNT(*) FROM order_items) AS order_items, (SELECT COUNT(*) FROM purchases) AS purchases, (SELECT COUNT(*) FROM expenses) AS expenses, (SELECT COUNT(*) FROM shifts) AS shifts, (SELECT COUNT(*) FROM users) AS users, (SELECT COUNT(*) FROM customers) AS customers, (SELECT COUNT(*) FROM customer_payments) AS customer_payments, (SELECT COUNT(*) FROM categories) AS categories, (SELECT COUNT(*) FROM menu_items) AS menu_items;"
 unset PGPASSWORD
 ```
 
@@ -96,5 +98,5 @@ unset PGPASSWORD
 
 ## 4. Start the POS Server
 1. Confirm `backend\.env` points `DATABASE_URL` to the restored `restaurant_pos` database.
-2. Inside `backend/`, run `npm run migrate -- --status` to confirm all 14 migrations are applied (`0 pending`).
+2. Inside `backend/`, run `npm run migrate -- --status` to confirm all 15 migrations are applied (`0 pending`).
 3. Start the backend (`npm start`, `scripts\start-prod.bat`, or `C:\tools\nssm.exe start KhanDeraPOS`) and open `http://localhost:4000/api/health` to confirm `"ok": true, "db": "connected"`.

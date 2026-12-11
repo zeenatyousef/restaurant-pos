@@ -2,7 +2,7 @@
 
 This guide explains how to set up the Khan Dera Restaurant POS system on the restaurant's single Windows PC so the cashier screen, admin panel, printers, and daily backups run automatically.
 
-> **One-Click Automated Setup:** Once Node.js 22+, PostgreSQL 18/19, NSSM (`C:\tools\nssm.exe`), Chrome, and your Bixolon driver are installed, you can run **`deploy\setup.bat`** as Administrator to automate database creation, `.env` generation, migrations (`001`–`014`), frontend build, initial user creation, NSSM service setup, and the Chrome shortcut. See [SETUP_SCRIPT.md](SETUP_SCRIPT.md) (or continue below for the manual step-by-step commands).
+> **One-Click Automated Setup:** Once Node.js 22+, PostgreSQL 18/19, NSSM (`C:\tools\nssm.exe`), Chrome, and your Bixolon driver are installed, you can run **`deploy\setup.bat`** as Administrator to automate database creation, `.env` generation, migrations (`001`–`015`), frontend build, initial user creation, NSSM service setup, and the Chrome shortcut. See [SETUP_SCRIPT.md](SETUP_SCRIPT.md) (or continue below for the manual step-by-step commands).
 
 ---
 
@@ -20,7 +20,7 @@ This guide explains how to set up the Khan Dera Restaurant POS system on the res
    1. Create the empty `restaurant_pos` database (`createdb`).
    2. Load `docs\schema.sql` (creates tables).
    3. Load `docs\seed_menu.sql` (loads the menu).
-   4. Configure `backend\.env` and run `npm install` then `npm run migrate` in `backend\` (applies all `001`–`014` migrations safely in order and records them in `schema_migrations`).
+   4. Configure `backend\.env` and run `npm install` then `npm run migrate` in `backend\` (applies all `001`–`015` migrations safely in order and records them in `schema_migrations`).
 
    First, open **PowerShell** (or **bash**) and run steps 1–3 (replace `<VER>` with your installed PostgreSQL version e.g. `18` or `19`, replace `5432` with your port if different, and replace `<STRONG_PASSWORD>`):
 
@@ -46,7 +46,7 @@ This guide explains how to set up the Khan Dera Restaurant POS system on the res
 
    Then configure `backend\.env` in Section 2 and run `npm run migrate` (step 4). You do **not** need to run the `.sql` files in `docs\migrations\` manually — `npm run migrate` tracks them in `schema_migrations`, safely handles older databases that already applied earlier filenames, and stops on the first error if anything goes wrong.
 
-   Migrations applied in order (`001`–`014`):
+   Migrations applied in order (`001`–`015`):
    - `001_print_jobs_last_attempt.sql` — print retry timestamp
    - `002_menu_items_archived.sql` — menu item archiving (`is_archived`)
    - `003_users_token_version.sql` — JWT revocation (`token_version`)
@@ -61,6 +61,7 @@ This guide explains how to set up the Khan Dera Restaurant POS system on the res
    - `012_orders_cancelled_at.sql` — cancellation timestamp & shift (`cancelled_at`, `cancelled_shift_id`) for Z-report refunds
    - `013_payment_method_online.sql` — re-allow `online` payment method alongside `cash` and `card`
    - `014_one_open_shift.sql` — enforce at most one open shift at a time (`uq_shifts_one_open`)
+   - `015_customer_credit.sql` — customer Udhar (`customers`, `customer_payments`, `'credit'` payment method, `orders.customer_id`)
 
 ---
 
@@ -104,7 +105,7 @@ This guide explains how to set up the Khan Dera Restaurant POS system on the res
    cd C:\restaurant-pos\backend
    npm install
    npm run migrate -- --status   # check which migrations are pending
-   npm run migrate               # apply pending migrations (001-014)
+   npm run migrate               # apply pending migrations (001-015)
    ```
 
 4. Build the frontend so the backend serves `/pos` and `/admin` directly on port `4000` (`VITE_USE_MOCK` must be `'true'` to enable mock data; leaving it empty/unset or `'false'` builds for the real backend):

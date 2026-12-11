@@ -55,7 +55,7 @@ The setup script makes **zero internet downloads**. Install these beforehand:
 2. **Prompts:** Captures configuration securely in memory.
 3. **Database:** Refuses cleanly if `<DbName>` already exists (never drops existing data); otherwise creates DB and loads `docs\schema.sql` then `docs\seed_menu.sql` (`ON_ERROR_STOP=1`).
 4. **Environment file:** Generates `backend\.env` (`NODE_ENV=production`, `ALLOW_SIGNUP=false`, fresh 64-hex `JWT_SECRET`, URL-encoded `DATABASE_URL` supporting special characters, `OPEN_DRAWER=false`, `CUT_MODE=partial`, detected `PG_BIN`, `BACKUP_DIR`). If `backend\.env` already exists, writes `backend\.env.new` instead of overwriting.
-5. **Backend packages & migrations:** Runs `npm install`, `npm run migrate`, and checks `--status` confirms **`14 recorded, 0 pending`**.
+5. **Backend packages & migrations:** Runs `npm install`, `npm run migrate`, and checks `--status` confirms **`15 recorded, 0 pending`**.
 6. **Frontend build:** Runs `npm install` and `npm run build` with `VITE_USE_MOCK=false` (unless `-SkipBuild` or `frontend\dist\index.html` already exists).
 7. **Users:** Creates accounts via `backend\scripts\create-user.js`.
 8. **NSSM service:** Creates `backend\logs\`, registers `KhanDeraPOS` (`SERVICE_AUTO_START`), configures stdout/stderr logs, and starts it (prompts before touching an existing service).

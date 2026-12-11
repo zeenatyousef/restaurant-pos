@@ -13,4 +13,4 @@
 - [schema.sql](schema.sql) — Base PostgreSQL schema and default `settings` rows. Run first.
 - [seed_menu.sql](seed_menu.sql) — Restaurant menu seed (categories, menu items, variants, deals). Run second after `schema.sql`.
 - [menu_seed.csv](menu_seed.csv) — Spreadsheet source of the menu for review.
-- `migrations/` — Sorted incremental migrations `001`–`014`, applied automatically by `npm run migrate` inside `backend/` (see [../backend/README.md](../backend/README.md)).
+- `migrations/` — Sorted incremental migrations `001`–`015`, applied automatically by `npm run migrate` inside `backend/` (see [../backend/README.md](../backend/README.md)).
