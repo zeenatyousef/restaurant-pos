@@ -124,7 +124,12 @@ function createCreditOrderTestServer() {
           customer_name: cust ? cust.name : o.customer_name,
         };
       },
-      getSettingsFn: async () => ({ tax_percent: '0', service_charge_percent: '0', delivery_charge: '0' }),
+      getSettingsFn: async () => ({
+        tax_percent: '0',
+        service_charge_percent: '0',
+        delivery_charge: '0',
+        allow_credit: 'true',
+      }),
       writeAuditLogFn: async (_c, entry) => {
         auditLogs.push(entry);
       },
