@@ -94,6 +94,9 @@ function createCreditOrderTestServer() {
         o.cancellation_reason = cancelReason;
         return { rowCount: 1 };
       }
+      if (sql.includes('FROM print_jobs')) {
+        return { rows: [] };
+      }
       if (sql.startsWith('UPDATE print_jobs') || sql.startsWith('INSERT INTO print_jobs')) {
         return { rowCount: 1 };
       }

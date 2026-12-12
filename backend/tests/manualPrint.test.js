@@ -151,7 +151,7 @@ function createManualPrintHarness() {
 
   const router = createOrdersRouter({
     queryFn: async (sql, params = []) => {
-      if (String(sql).includes('SELECT o.id')) {
+      if (String(sql).includes('FROM orders') && !String(sql).includes('ANY($1::int[])')) {
         return { rows: Array.from(orders.values()).sort((a, b) => b.id - a.id).map((o) => ({ id: o.id })) };
       }
       return client.query(sql, params);
@@ -168,7 +168,7 @@ function createManualPrintHarness() {
       const list = await loadFullOrders(c, [id]);
       return list[0] || null;
     },
-    loadFullOrdersFn: (c, ids) => loadFullOrders(c, ids),
+    loadFullOrdersFn: (_c, ids) => loadFullOrders(client, ids),
     wakePrintWorkerFn: () => { wakeCount += 1; },
     writeAuditLogFn: async () => {},
     requireAuthMw: (req, _res, next) => {
