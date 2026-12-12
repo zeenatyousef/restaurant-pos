@@ -165,6 +165,20 @@ function mapMockJobStatus(jobs, printer) {
 
 function cloneOrder(order) {
   const jobs = getJobsForOrder(order.id);
+  const isCredit = order.payment_method === 'credit';
+  const paidNow = isCredit
+    ? Math.round(
+        mockCustomerPayments
+          .filter((p) => Number(p.order_id) === Number(order.id) && !p.voided_at)
+          .reduce((sum, p) => sum + Number(p.amount || 0), 0) * 100
+      ) / 100
+    : 0;
+  const orderTotal = Number(order.total || 0);
+  const balCurrent =
+    isCredit && order.customer_id
+      ? computeMockCustomerSummary(order.customer_id).balance
+      : null;
+
   return {
     ...order,
     items: order.items ? order.items.map((item) => ({ ...item })) : [],
@@ -173,6 +187,13 @@ function cloneOrder(order) {
       receipt: mapMockJobStatus(jobs, 'cashier'),
       kitchen: mapMockJobStatus(jobs, 'kitchen'),
     },
+    credit_paid_now: paidNow,
+    credit_balance_due: isCredit ? Math.round((orderTotal - paidNow) * 100) / 100 : 0,
+    customer_balance_after:
+      isCredit && order.customer_balance_after !== undefined && order.customer_balance_after !== null
+        ? Number(order.customer_balance_after)
+        : null,
+    customer_balance_current: balCurrent,
   };
 }
 
@@ -378,11 +399,42 @@ function mockCreateOrder(payload) {
   const servicePercent = Math.max(0, Number(mockSettings.service_charge_percent) || 0);
   const deliveryRate = Math.max(0, Number(mockSettings.delivery_charge) || 0);
   const taxAmount = Math.round((taxable * taxPercent) / 100 * 100) / 100;
-  const serviceCharge = Math.round((taxable * servicePercent) / 100 * 100) / 100;
+  const serviceCharge =
+    payload.order_type === 'dine_in'
+      ? Math.round((taxable * servicePercent) / 100 * 100) / 100
+      : 0;
   const deliveryCharge = payload.order_type === 'delivery' ? deliveryRate : 0;
   const total = Math.round((taxable + taxAmount + serviceCharge + deliveryCharge) * 100) / 100;
 
+  let paidNow = 0;
+  let paidNowMethod = null;
+  if (payload.paid_now !== undefined && payload.paid_now !== null && payload.paid_now !== '') {
+    if (payload.payment_method !== 'credit') {
+      return Promise.reject(new Error('paid_now is only allowed for credit orders'));
+    }
+    const numPaidNow = Number(payload.paid_now);
+    if (!Number.isFinite(numPaidNow) || numPaidNow <= 0) {
+      return Promise.reject(new Error('paid_now must be a positive number'));
+    }
+    if (Math.round(numPaidNow * 100) !== numPaidNow * 100) {
+      return Promise.reject(new Error('paid_now can have at most 2 decimal places'));
+    }
+    if (!['cash', 'card', 'online'].includes(payload.paid_now_method)) {
+      return Promise.reject(new Error('paid_now_method must be one of: cash, card, online'));
+    }
+    if (numPaidNow >= total) {
+      return Promise.reject(
+        new Error('paid_now must be less than the order total; use a normal paid order')
+      );
+    }
+    paidNow = Math.round(numPaidNow * 100) / 100;
+    paidNowMethod = payload.paid_now_method;
+  } else if (payload.paid_now_method !== undefined && payload.paid_now_method !== null && payload.paid_now_method !== '') {
+    return Promise.reject(new Error('paid_now_method is only allowed when paid_now is provided'));
+  }
+
   let creditCustomer = null;
+  let creditBalanceAfter = null;
   if (payload.payment_method === 'credit') {
     const creditOn = mockSettings.allow_credit === true || mockSettings.allow_credit === 'true';
     if (!creditOn) {
@@ -397,10 +449,11 @@ function mockCreateOrder(payload) {
       return Promise.reject(new Error('Customer is inactive and cannot place credit orders'));
     }
     const bal = computeMockCustomerSummary(creditCustomer.id).balance;
+    creditBalanceAfter = Math.round((bal + total - paidNow) * 100) / 100;
     if (
       creditCustomer.credit_limit !== null &&
       creditCustomer.credit_limit > 0 &&
-      bal + total > creditCustomer.credit_limit
+      creditBalanceAfter > creditCustomer.credit_limit
     ) {
       return Promise.reject(
         new Error(
@@ -442,6 +495,7 @@ function mockCreateOrder(payload) {
     payment_method: payload.payment_method || 'cash',
     payment_status:
       payload.payment_method && payload.payment_method !== 'credit' ? 'paid' : 'unpaid',
+    customer_balance_after: creditBalanceAfter,
     created_by: authUser?.id || null,
     cashier_name: authUser?.name || authUser?.username || 'Cashier',
     created_at: new Date().toISOString(),
@@ -449,6 +503,25 @@ function mockCreateOrder(payload) {
   };
 
   mockOrders.push(created);
+
+  if (payload.payment_method === 'credit' && paidNow > 0 && creditCustomer) {
+    const openShift = mockShifts.find((s) => s.status === 'open') || mockShifts[mockShifts.length - 1];
+    mockCustomerPayments.push({
+      id: nextMockId(mockCustomerPayments),
+      customer_id: creditCustomer.id,
+      order_id: created.id,
+      order_no: created.order_no,
+      amount: paidNow,
+      method: paidNowMethod,
+      note: `Advance on Order #${created.order_no}`,
+      shift_id: openShift?.id || 1,
+      created_by: authUser?.id || 1,
+      created_by_name: authUser?.name || 'Cashier',
+      created_at: new Date().toISOString(),
+      voided_at: null,
+      voided_by: null,
+    });
+  }
 
   const autoPrint = mockSettings.auto_print !== false && mockSettings.auto_print !== 'false';
   if (autoPrint) {
@@ -555,6 +628,7 @@ function mockUpdateOrderStatus(id, status) {
   const wasPaid = status === 'cancelled' && existing.payment_status === 'paid';
   const openShift = mockShifts.find((s) => s.status === 'open') || mockShifts[mockShifts.length - 1];
   let kitchenCancelQueued = false;
+  let creditAdvanceRefunded = 0;
   if (status === 'cancelled') {
     const kitchenJobs = getJobsForOrder(existing.id).filter((j) => j.printer === 'kitchen');
     const kitchenStatus = mapMockJobStatus(kitchenJobs, 'kitchen');
@@ -566,6 +640,16 @@ function mockUpdateOrderStatus(id, status) {
       ) {
         j.status = 'cancelled';
       }
+    }
+    if (existing.payment_method === 'credit') {
+      for (const p of mockCustomerPayments) {
+        if (Number(p.order_id) === Number(existing.id) && !p.voided_at) {
+          p.voided_at = new Date().toISOString();
+          p.voided_by = authUser?.id || 1;
+          creditAdvanceRefunded += Number(p.amount || 0);
+        }
+      }
+      creditAdvanceRefunded = Math.round(creditAdvanceRefunded * 100) / 100;
     }
   }
   const updated = {
@@ -580,6 +664,7 @@ function mockUpdateOrderStatus(id, status) {
   if (status === 'cancelled') {
     result.was_paid = wasPaid;
     result.kitchen_cancel_slip_queued = kitchenCancelQueued;
+    result.credit_advance_refunded = creditAdvanceRefunded;
   }
   return wait(result);
 }
@@ -1339,7 +1424,11 @@ function mockGetCustomer(id) {
   const payments = mockCustomerPayments
     .filter((p) => Number(p.customer_id) === Number(id))
     .sort((a, b) => Number(b.id) - Number(a.id))
-    .map((p) => ({ ...p }));
+    .map((p) => ({
+      order_id: p.order_id ?? null,
+      order_no: p.order_no ?? null,
+      ...p,
+    }));
   return wait({ ...target, ...computeMockCustomerSummary(target.id), credit_orders, payments });
 }
 

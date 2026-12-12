@@ -43,6 +43,7 @@ export default function SuccessModal({
   onReprint,
   printStatus = { receipt: 'not_printed', kitchen: 'not_printed' },
   printJobs = [],
+  orderSummary = null,
   printingTargets = {},
   onPrintTarget,
   onRetryJob,
@@ -136,6 +137,38 @@ export default function SuccessModal({
           <p className="mt-1 text-xs font-medium" style={{ color: 'var(--pos-muted, #64748B)' }}>
             Print slips manually below, or start the next order.
           </p>
+
+          {orderSummary?.payment_method === 'credit' && (
+            <div className="mt-3 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-3 text-left text-xs space-y-1">
+              <div className="flex justify-between">
+                <span className="text-[var(--pos-muted)]">Total</span>
+                <span className="font-bold">Rs {Number(orderSummary.total || 0).toLocaleString('en-PK')}</span>
+              </div>
+              {Number(orderSummary.credit_paid_now || 0) > 0 && (
+                <div className="flex justify-between text-[#16A34A] dark:text-emerald-400 font-bold">
+                  <span>Paid now</span>
+                  <span>Rs {Number(orderSummary.credit_paid_now).toLocaleString('en-PK')}</span>
+                </div>
+              )}
+              <div className="flex justify-between font-bold">
+                <span>Balance due (this order)</span>
+                <span>
+                  Rs{' '}
+                  {Number(
+                    orderSummary.credit_balance_due ??
+                      Number(orderSummary.total || 0) - Number(orderSummary.credit_paid_now || 0)
+                  ).toLocaleString('en-PK')}
+                </span>
+              </div>
+              {orderSummary.customer_balance_after !== null &&
+                orderSummary.customer_balance_after !== undefined && (
+                  <div className="flex justify-between pt-1 border-t border-amber-200 dark:border-amber-800 font-extrabold text-[#EA580C]">
+                    <span>Customer Udhar balance after this order</span>
+                    <span>Rs {Number(orderSummary.customer_balance_after).toLocaleString('en-PK')}</span>
+                  </div>
+                )}
+            </div>
+          )}
 
           <div className="mt-4 space-y-3 text-left">
             {/* Receipt print row */}

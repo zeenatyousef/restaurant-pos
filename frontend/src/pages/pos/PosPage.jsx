@@ -35,7 +35,7 @@ import {
 import MenuScreen, { MenuSkeleton } from './components/MenuScreen.jsx';
 import CashierCustomersModal from './components/CashierCustomersModal.jsx';
 import OrderConfirmModal from './components/OrderConfirmModal.jsx';
-import { computeOrderPreviewTotals } from './orderPricing.js';
+import { computeOrderPreviewTotals, validatePaidNow } from './orderPricing.js';
 import OrdersScreen from './components/OrdersScreen.jsx';
 import SuccessModal from './components/SuccessModal.jsx';
 import { useTheme } from './useTheme.js';
@@ -127,6 +127,8 @@ export default function PosPage({ user, onLogout }) {
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [selectedCustomerId, setSelectedCustomerId] = useState(null);
+  const [paidNow, setPaidNow] = useState('');
+  const [paidNowMethod, setPaidNowMethod] = useState('');
   const [customers, setCustomers] = useState([]);
   const [customersLoading, setCustomersLoading] = useState(false);
   const [customersModalOpen, setCustomersModalOpen] = useState(false);
@@ -203,6 +205,8 @@ export default function PosPage({ user, onLogout }) {
     if (!billingRates.allow_credit && paymentMethod === 'credit') {
       setPaymentMethod('cash');
       setSelectedCustomerId(null);
+      setPaidNow('');
+      setPaidNowMethod('');
     }
   }, [billingRates.allow_credit, paymentMethod]);
 
@@ -333,6 +337,8 @@ export default function PosPage({ user, onLogout }) {
             setDeliveryAddress(restored.deliveryAddress);
             setPaymentMethod(restored.paymentMethod);
             setSelectedCustomerId(restored.customerId ?? null);
+            setPaidNow(restored.paidNow || '');
+            setPaidNowMethod(restored.paidNowMethod || '');
           } else {
             clearActiveCart(user);
           }
@@ -494,6 +500,8 @@ export default function PosPage({ user, onLogout }) {
     setCustomerName('');
     setDeliveryAddress('');
     setSelectedCustomerId(null);
+    setPaidNow('');
+    setPaidNowMethod('');
     setCashReceived('');
     setValidationError('');
   }, [user]);
@@ -501,6 +509,8 @@ export default function PosPage({ user, onLogout }) {
   const handleClearCart = useCallback(() => {
     clearActiveCart(user);
     setCart([]);
+    setPaidNow('');
+    setPaidNowMethod('');
     setCashReceived('');
     setValidationError('');
   }, [user]);
@@ -624,12 +634,14 @@ export default function PosPage({ user, onLogout }) {
       orderType,
       tableNo,
       customerId: selectedCustomerId,
+      paidNow,
+      paidNowMethod,
       customerName,
       customerPhone,
       deliveryAddress,
       paymentMethod,
     });
-  }, [cart, orderType, tableNo, selectedCustomerId, customerName, customerPhone, deliveryAddress, paymentMethod, user]);
+  }, [cart, orderType, tableNo, selectedCustomerId, paidNow, paidNowMethod, customerName, customerPhone, deliveryAddress, paymentMethod, user]);
 
   const handleLogoutClick = useCallback(() => {
     clearActiveCart(user);
@@ -774,11 +786,13 @@ export default function PosPage({ user, onLogout }) {
     ) {
       return false;
     }
-    if (paymentMethod === 'credit' && !selectedCustomerId) {
-      return false;
+    if (paymentMethod === 'credit') {
+      if (!selectedCustomerId) return false;
+      const paidCheck = validatePaidNow(paidNow, paidNowMethod, total);
+      if (!paidCheck.valid) return false;
     }
     return true;
-  }, [cart.length, customerPhone, deliveryAddress, orderType, paymentMethod, selectedCustomerId, tableNo]);
+  }, [cart.length, customerPhone, deliveryAddress, orderType, paidNow, paidNowMethod, paymentMethod, selectedCustomerId, tableNo, total]);
 
   const validateBeforeReview = useCallback(() => {
     setValidationError('');
@@ -814,9 +828,16 @@ export default function PosPage({ user, onLogout }) {
         return false;
       }
     }
-    if (paymentMethod === 'credit' && !selectedCustomerId) {
-      setValidationError('Please select a customer for Udhar order.');
-      return false;
+    if (paymentMethod === 'credit') {
+      if (!selectedCustomerId) {
+        setValidationError('Please select a customer for Udhar order.');
+        return false;
+      }
+      const paidCheck = validatePaidNow(paidNow, paidNowMethod, total);
+      if (!paidCheck.valid) {
+        setValidationError(paidCheck.error);
+        return false;
+      }
     }
     return true;
   }, [
@@ -826,6 +847,8 @@ export default function PosPage({ user, onLogout }) {
     deliveryAddress,
     isOffline,
     orderType,
+    paidNow,
+    paidNowMethod,
     paymentMethod,
     selectedCustomerId,
     tableNo,
@@ -914,6 +937,11 @@ export default function PosPage({ user, onLogout }) {
     if (placingRef.current) return;
     if (!validateBeforeReview()) return;
 
+    const paidCheck =
+      paymentMethod === 'credit'
+        ? validatePaidNow(paidNow, paidNowMethod, total)
+        : { valid: true, hasAdvance: false, amount: 0 };
+
     const payload = {
       order_type: orderType,
       table_no: orderType === 'dine_in' ? tableNo.trim() : null,
@@ -928,6 +956,9 @@ export default function PosPage({ user, onLogout }) {
       payment_method: paymentMethod,
       ...(paymentMethod === 'credit' && selectedCustomerId
         ? { customer_id: selectedCustomerId }
+        : {}),
+      ...(paymentMethod === 'credit' && paidCheck.hasAdvance && paidCheck.valid
+        ? { paid_now: paidCheck.amount, paid_now_method: paidNowMethod }
         : {}),
       ...(paymentMethod === 'cash' && cashReceived !== '' && Number.isFinite(Number(cashReceived))
         ? { amount_received: Number(cashReceived) }
@@ -1002,6 +1033,7 @@ export default function PosPage({ user, onLogout }) {
         orderId: created.id,
         orderNumber: created.order_no,
         status: 'manual',
+        orderSummary: created,
         printStatus: created.print_status || { receipt: 'not_printed', kitchen: 'not_printed' },
         printJobs: created.print_jobs || [],
         failedJobs: [],
@@ -1297,7 +1329,11 @@ export default function PosPage({ user, onLogout }) {
     paymentMethod,
     onPaymentMethodChange: (val) => {
       setPaymentMethod(val);
-      if (val !== 'credit') setSelectedCustomerId(null);
+      if (val !== 'credit') {
+        setSelectedCustomerId(null);
+        setPaidNow('');
+        setPaidNowMethod('');
+      }
       setValidationError('');
     },
     allowCredit: billingRates.allow_credit,
@@ -1306,9 +1342,22 @@ export default function PosPage({ user, onLogout }) {
     selectedCustomerId,
     onSelectCustomer: (cust) => {
       setSelectedCustomerId(cust ? cust.id : null);
+      setPaidNow('');
+      setPaidNowMethod('');
       setValidationError('');
     },
     onCreateCustomer: handleCreateCustomerFromCart,
+    paidNow,
+    onPaidNowChange: (val) => {
+      setPaidNow(val);
+      if (String(val ?? '').trim() === '') setPaidNowMethod('');
+      setValidationError('');
+    },
+    paidNowMethod,
+    onPaidNowMethodChange: (m) => {
+      setPaidNowMethod(m);
+      setValidationError('');
+    },
     cashReceived,
     onCashReceivedChange: setCashReceived,
     heldOrders,
@@ -1753,6 +1802,10 @@ export default function PosPage({ user, onLogout }) {
         customerPhone={customerPhone}
         deliveryAddress={deliveryAddress}
         paymentMethod={paymentMethod}
+        paidNow={
+          paymentMethod === 'credit' && Number(paidNow) > 0 ? Number(paidNow) : 0
+        }
+        paidNowMethod={paidNowMethod}
         subtotal={subtotal}
         taxPercent={pricing.taxPercent}
         taxAmount={pricing.taxAmount}
@@ -1792,6 +1845,7 @@ export default function PosPage({ user, onLogout }) {
           onReprint={handleModalReprint}
           printStatus={printModal.printStatus}
           printJobs={printModal.printJobs}
+          orderSummary={printModal.orderSummary || orderSuccess}
           printingTargets={printingTargets}
           onPrintTarget={handleManualPrintTarget}
           onRetryJob={handleRetryPrintJob}

@@ -168,13 +168,20 @@ export default function OrdersScreen({
     if (onOrdersSummaryChange) {
       onOrdersSummaryChange();
     }
-    if (updatedOrder?.status === 'cancelled' && typeof updatedOrder.kitchen_cancel_slip_queued === 'boolean') {
-      onShowToast(
-        'success',
-        updatedOrder.kitchen_cancel_slip_queued
-          ? `Order #${updatedOrder.order_no} cancelled — kitchen cancel slip queued.`
-          : `Order #${updatedOrder.order_no} cancelled (no kitchen cancel slip needed).`
-      );
+    if (updatedOrder?.status === 'cancelled') {
+      if (Number(updatedOrder.credit_advance_refunded || 0) > 0) {
+        onShowToast(
+          'info',
+          `Advance ${formatPrice(updatedOrder.credit_advance_refunded)} wapas dena hai (customer ko).`
+        );
+      } else if (typeof updatedOrder.kitchen_cancel_slip_queued === 'boolean') {
+        onShowToast(
+          'success',
+          updatedOrder.kitchen_cancel_slip_queued
+            ? `Order #${updatedOrder.order_no} cancelled — kitchen cancel slip queued.`
+            : `Order #${updatedOrder.order_no} cancelled (no kitchen cancel slip needed).`
+        );
+      }
     }
   }, [loadOrders, onOrdersSummaryChange, onShowToast]);
 
@@ -531,7 +538,14 @@ export default function OrdersScreen({
                           <span>·</span>
                           <span className="capitalize font-medium text-[var(--pos-text)]">
                             {order.payment_method === 'credit'
-                              ? `UDHAR${order.customer_name ? ` – ${order.customer_name}` : ''}`
+                              ? `UDHAR${order.customer_name ? ` – ${order.customer_name}` : ''}${
+                                  Number(order.credit_paid_now || 0) > 0
+                                    ? ` (Paid now: ${formatPrice(order.credit_paid_now)} · Due: ${formatPrice(
+                                        order.credit_balance_due ??
+                                          Number(order.total || 0) - Number(order.credit_paid_now || 0)
+                                      )})`
+                                    : ''
+                                }`
                               : order.payment_status === 'paid'
                               ? `${order.payment_method || 'cash'} · Paid`
                               : order.payment_status === 'refunded'

@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { containsUnprintableScript } from '../../../components/format.js';
+import { validatePaidNow } from '../orderPricing.js';
 
 const URDU_SCRIPT_WARNING =
   'Urdu script print nahi hogi. Roman Urdu ya English mein likhein.';
@@ -74,6 +75,10 @@ export default function CartPanel({
   selectedCustomerId = null,
   onSelectCustomer,
   onCreateCustomer,
+  paidNow = '',
+  onPaidNowChange,
+  paidNowMethod = '',
+  onPaidNowMethodChange,
   cashReceived,
   onCashReceivedChange,
   heldOrders = [],
@@ -120,12 +125,12 @@ export default function CartPanel({
     : BASE_PAYMENT_METHODS;
   const filteredCustomers = customerSearch.trim()
     ? customers.filter((c) => {
-        const q = customerSearch.trim().toLowerCase();
-        return (
-          String(c.name || '').toLowerCase().includes(q) ||
-          String(c.phone || '').toLowerCase().includes(q)
-        );
-      })
+      const q = customerSearch.trim().toLowerCase();
+      return (
+        String(c.name || '').toLowerCase().includes(q) ||
+        String(c.phone || '').toLowerCase().includes(q)
+      );
+    })
     : customers;
   const selectedCustomer = customers.find((c) => Number(c.id) === Number(selectedCustomerId)) || null;
 
@@ -536,9 +541,8 @@ export default function CartPanel({
               Payment Method
             </span>
             <div
-              className={`grid ${
-                allowCredit ? 'grid-cols-2' : 'grid-cols-3'
-              } gap-1.5 bg-[var(--pos-surface)] p-1 rounded-xl border border-[var(--pos-border)]`}
+              className={`grid ${allowCredit ? 'grid-cols-2' : 'grid-cols-3'
+                } gap-1.5 bg-[var(--pos-surface)] p-1 rounded-xl border border-[var(--pos-border)]`}
             >
               {paymentMethods.map(({ value, label, Icon }) => {
                 const active = paymentMethod === value;
@@ -648,6 +652,80 @@ export default function CartPanel({
                       </button>
                     </div>
                   )}
+
+                  {selectedCustomer && (() => {
+                    const paidCheck = validatePaidNow(paidNow, paidNowMethod, total);
+                    const advanceAmt = paidCheck.hasAdvance && paidCheck.amount > 0 && paidCheck.amount < total
+                      ? paidCheck.amount
+                      : 0;
+                    const baqiUdhar = Math.max(0, Math.round((total - advanceAmt) * 100) / 100);
+                    const balanceAfter = Math.round(((Number(selectedCustomer.balance) || 0) + baqiUdhar) * 100) / 100;
+                    return (
+                      <div className="rounded-xl border border-[var(--pos-border)] bg-[var(--pos-surface)] p-3 space-y-2.5 text-xs">
+                        <div>
+                          <label htmlFor="pos-paid-now" className="block font-semibold text-[var(--pos-muted)] mb-1">
+                            Abhi kitne paise de raha hai? (optional)
+                          </label>
+                          <input
+                            id="pos-paid-now"
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={paidNow}
+                            onChange={(e) => onPaidNowChange?.(e.target.value)}
+                            placeholder="0 (leave blank for full Udhar)"
+                            className="w-full h-10 px-3 rounded-lg border border-[var(--pos-border)] bg-[var(--pos-card)] text-sm font-bold text-[var(--pos-text)]"
+                          />
+                        </div>
+
+                        {String(paidNow ?? '').trim() !== '' && (
+                          <div>
+                            <span className="block font-semibold text-[var(--pos-muted)] mb-1">
+                              Advance Payment Method
+                            </span>
+                            <div className="grid grid-cols-3 gap-1.5">
+                              {BASE_PAYMENT_METHODS.map(({ value, label, Icon }) => (
+                                <button
+                                  key={value}
+                                  type="button"
+                                  onClick={() => onPaidNowMethodChange?.(value)}
+                                  className={`h-9 rounded-lg text-xs font-bold flex items-center justify-center gap-1 border cursor-pointer ${
+                                    paidNowMethod === value
+                                      ? 'bg-[#0F172A] dark:bg-[#EA580C] text-white border-transparent'
+                                      : 'bg-[var(--pos-card)] border-[var(--pos-border)] text-[var(--pos-text)]'
+                                  }`}
+                                >
+                                  <Icon className="w-3.5 h-3.5" />
+                                  <span>{label}</span>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {paidCheck.error && (
+                          <p role="alert" className="font-semibold text-[#DC2626] dark:text-red-400">
+                            {paidCheck.error}
+                          </p>
+                        )}
+
+                        <div className="pt-1.5 border-t border-[var(--pos-border)] space-y-1">
+                          <div className="flex justify-between">
+                            <span className="text-[var(--pos-muted)]">Baqi udhar (is order ka):</span>
+                            <span className="font-bold text-[var(--pos-text)]" data-testid="cart-baqi-udhar">
+                              {formatPrice(baqiUdhar)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-[var(--pos-muted)]">Customer ka balance order ke baad:</span>
+                            <span className="font-extrabold text-[#EA580C]" data-testid="cart-balance-after">
+                              {formatPrice(balanceAfter)}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {!selectedCustomer && (
                     <div className="max-h-40 overflow-y-auto divide-y divide-[var(--pos-border)] rounded-xl border border-[var(--pos-border)] bg-[var(--pos-surface)]">
