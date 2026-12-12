@@ -318,7 +318,8 @@ router.post('/orders', requireAuthMw, requireRoleMw('admin', 'cashier'), async (
 
       const taxable = roundMoney(subtotal - data.discount);
       const taxAmount = roundMoney((taxable * taxPercent) / 100);
-      const serviceCharge = roundMoney((taxable * serviceChargePercent) / 100);
+      const serviceCharge =
+        data.order_type === 'dine_in' ? roundMoney((taxable * serviceChargePercent) / 100) : 0;
       const deliveryCharge = data.order_type === 'delivery' ? roundMoney(deliveryChargeRate) : 0;
       const total = roundMoney(taxable + taxAmount + serviceCharge + deliveryCharge);
 
