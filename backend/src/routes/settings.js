@@ -24,12 +24,13 @@ const STRING_KEYS = new Set([
 
 const PERCENT_KEYS = new Set(['tax_percent', 'service_charge_percent']);
 const NUMBER_KEYS = new Set(['delivery_charge']);
-const BOOLEAN_KEYS = new Set(['allow_credit']);
+const BOOLEAN_KEYS = new Set(['allow_credit', 'auto_print']);
 
 function sanitizeSettings(settings) {
   const result = { ...settings };
   delete result.admin_pin_hash;
   result.allow_credit = result.allow_credit === 'true';
+  result.auto_print = result.auto_print !== 'false';
   return result;
 }
 
@@ -47,6 +48,7 @@ router.get('/settings/public', requireAuth, async (req, res) => {
       tax_percent: parsePublicRate(settings.tax_percent),
       service_charge_percent: parsePublicRate(settings.service_charge_percent),
       delivery_charge: parsePublicRate(settings.delivery_charge),
+      auto_print: settings.auto_print !== 'false',
     });
   } catch (err) {
     return handleRouteError(res, err, 'GET /settings/public');

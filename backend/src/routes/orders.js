@@ -427,12 +427,15 @@ router.post('/orders', requireAuthMw, requireRoleMw('admin', 'cashier'), async (
         );
       }
 
-      // Enqueue both slips in the same transaction so orders never exist without print jobs
-      await client.query(
-        `INSERT INTO print_jobs (order_id, printer, status)
-         VALUES ($1, 'cashier', 'pending'), ($1, 'kitchen', 'pending')`,
-        [orderId]
-      );
+      const autoPrint = settings.auto_print !== 'false';
+      if (autoPrint) {
+        // Enqueue both slips in the same transaction when auto_print is enabled
+        await client.query(
+          `INSERT INTO print_jobs (order_id, printer, status)
+           VALUES ($1, 'cashier', 'pending'), ($1, 'kitchen', 'pending')`,
+          [orderId]
+        );
+      }
 
       if (data.payment_method === 'credit' && creditCustomer) {
         await writeAuditLogFn(client, {
@@ -451,11 +454,17 @@ router.post('/orders', requireAuthMw, requireRoleMw('admin', 'cashier'), async (
         });
       }
 
-      return loadFullOrderFn(client, orderId);
+      const fullOrder = await loadFullOrderFn(client, orderId);
+      return { order: fullOrder, autoPrint };
     });
 
-    wakePrintWorkerFn();
-    return res.status(201).json(createdOrder);
+    if (createdOrder.autoPrint) {
+      wakePrintWorkerFn();
+    }
+    return res.status(201).json({
+      ...createdOrder.order,
+      printing: createdOrder.autoPrint ? 'auto' : 'manual',
+    });
   } catch (err) {
     return handleRouteError(res, err, 'POST /orders');
   }
@@ -669,7 +678,16 @@ router.patch('/orders/:id/status', requireAuthMw, requireRoleMw('admin', 'cashie
         await client.query('UPDATE orders SET status = $1 WHERE id = $2', [nextStatus, id]);
       }
 
+      let kitchenCancelSlipQueued = false;
       if (nextStatus === 'cancelled') {
+        const { rows: kitchenPrintedRows } = await client.query(
+          `SELECT 1 FROM print_jobs
+           WHERE order_id = $1 AND printer = 'kitchen' AND job_type = 'order' AND status IN ('printed', 'printing')
+           LIMIT 1`,
+          [id]
+        );
+        kitchenCancelSlipQueued = kitchenPrintedRows.length > 0;
+
         // Leave jobs already 'printing' or 'printed' alone; only cancel queued/failed order jobs
         await client.query(
           `UPDATE print_jobs
@@ -678,11 +696,13 @@ router.patch('/orders/:id/status', requireAuthMw, requireRoleMw('admin', 'cashie
           [id]
         );
 
-        await client.query(
-          `INSERT INTO print_jobs (order_id, printer, job_type, status)
-           VALUES ($1, 'kitchen', 'cancel', 'pending')`,
-          [id]
-        );
+        if (kitchenCancelSlipQueued) {
+          await client.query(
+            `INSERT INTO print_jobs (order_id, printer, job_type, status)
+             VALUES ($1, 'kitchen', 'cancel', 'pending')`,
+            [id]
+          );
+        }
       }
 
       await writeAuditLogFn(client, {
@@ -701,12 +721,19 @@ router.patch('/orders/:id/status', requireAuthMw, requireRoleMw('admin', 'cashie
         order,
         wasCancelled: nextStatus === 'cancelled',
         wasPaid: existing.payment_status === 'paid',
+        kitchenCancelSlipQueued,
       };
     });
 
     if (result.wasCancelled) {
-      wakePrintWorkerFn();
-      return res.json({ ...result.order, was_paid: result.wasPaid });
+      if (result.kitchenCancelSlipQueued) {
+        wakePrintWorkerFn();
+      }
+      return res.json({
+        ...result.order,
+        was_paid: result.wasPaid,
+        kitchen_cancel_slip_queued: result.kitchenCancelSlipQueued,
+      });
     }
 
     return res.json(result.order);
@@ -814,6 +841,88 @@ router.patch('/orders/:id/payment', requireAuthMw, requireRoleMw('admin', 'cashi
     return res.json(updated);
   } catch (err) {
     return handleRouteError(res, err, 'PATCH /orders/:id/payment');
+  }
+});
+
+router.post('/orders/:id/print', requireAuthMw, requireRoleMw('admin', 'cashier'), async (req, res) => {
+  try {
+    const orderId = parsePositiveInt(req.params.id, 'order id');
+    const { target } = req.body || {};
+    if (target !== 'receipt' && target !== 'kitchen') {
+      throw new HttpError(400, 'target must be receipt or kitchen');
+    }
+    const printer = target === 'receipt' ? 'cashier' : 'kitchen';
+
+    const result = await withTransactionFn(async (client) => {
+      const { rows: orderRows } = await client.query(
+        'SELECT id, order_no, status FROM orders WHERE id = $1 FOR UPDATE',
+        [orderId]
+      );
+      if (orderRows.length === 0) {
+        throw new HttpError(404, 'Order not found');
+      }
+      const order = orderRows[0];
+      if (order.status === 'cancelled') {
+        throw new HttpError(400, 'Cancelled orders cannot be printed');
+      }
+
+      const { rows: existingActive } = await client.query(
+        `SELECT * FROM print_jobs
+         WHERE order_id = $1 AND printer = $2 AND job_type = 'order' AND status IN ('pending', 'printing')
+         ORDER BY id DESC LIMIT 1`,
+        [orderId, printer]
+      );
+      if (existingActive.length > 0) {
+        return {
+          statusCode: 200,
+          shouldWake: false,
+          payload: {
+            ...existingActive[0],
+            order_no: order.order_no,
+            message: 'already queued',
+          },
+        };
+      }
+
+      const { rows: printedRows } = await client.query(
+        `SELECT 1 FROM print_jobs
+         WHERE order_id = $1 AND printer = $2 AND job_type = 'order' AND status = 'printed'
+         LIMIT 1`,
+        [orderId, printer]
+      );
+      const isReprint = printedRows.length > 0;
+
+      const { rows: inserted } = await client.query(
+        `INSERT INTO print_jobs (order_id, printer, job_type, is_reprint, status)
+         VALUES ($1, $2, 'order', $3, 'pending')
+         RETURNING *`,
+        [orderId, printer, isReprint]
+      );
+
+      await writeAuditLogFn(client, {
+        userId: req.user.id,
+        action: 'order.print',
+        entity: 'orders',
+        entityId: orderId,
+        details: { target, printer, is_reprint: isReprint, order_no: order.order_no },
+      });
+
+      return {
+        statusCode: 201,
+        shouldWake: true,
+        payload: {
+          ...inserted[0],
+          order_no: order.order_no,
+        },
+      };
+    });
+
+    if (result.shouldWake) {
+      wakePrintWorkerFn();
+    }
+    return res.status(result.statusCode).json(result.payload);
+  } catch (err) {
+    return handleRouteError(res, err, 'POST /orders/:id/print');
   }
 });
 
