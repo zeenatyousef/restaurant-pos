@@ -38,6 +38,55 @@ test('credit receipt prints bold UDHAR / CREDIT and truncated ASCII Customer lin
   }
 });
 
+test('credit receipt with advance prints Paid now, bold BALANCE DUE, UDHAR / CREDIT, Customer, and Total Udhar Balance', () => {
+  const { lines, styles } = buildReceiptFormatted({
+    ...baseOrder,
+    total: 1500,
+    payment_method: 'credit',
+    payment_status: 'unpaid',
+    customer_name: 'Haji Akram',
+    credit_paid_now: 1000,
+    credit_balance_due: 500,
+    customer_balance_after: 1300,
+  });
+
+  const paidNowIdx = lines.findIndex((l) => l.startsWith('Paid now') && l.includes('Rs 1,000'));
+  const balDueIdx = lines.findIndex((l) => l.startsWith('BALANCE DUE') && l.includes('Rs 500'));
+  const udharIdx = lines.indexOf('UDHAR / CREDIT');
+  const custIdx = lines.indexOf('Customer: Haji Akram');
+  const totalBalIdx = lines.findIndex((l) => l.startsWith('Total Udhar Balance') && l.includes('Rs 1,300'));
+
+  assert.ok(paidNowIdx !== -1);
+  assert.ok(balDueIdx > paidNowIdx);
+  assert.equal(styles[balDueIdx]?.bold, true);
+  assert.ok(udharIdx > balDueIdx);
+  assert.ok(custIdx > udharIdx);
+  assert.ok(totalBalIdx > custIdx);
+  for (const line of lines) {
+    assert.equal(line.length <= 42, true);
+  }
+});
+
+test('credit receipt without advance omits Paid now, omits Total Udhar Balance when null, and handles large amounts <= 42 chars', () => {
+  const { lines } = buildReceiptFormatted({
+    ...baseOrder,
+    total: 1250000,
+    payment_method: 'credit',
+    payment_status: 'unpaid',
+    customer_name: 'Haji Akram',
+    credit_paid_now: 0,
+    credit_balance_due: 1250000,
+    customer_balance_after: null,
+  });
+
+  assert.equal(lines.some((l) => l.startsWith('Paid now')), false);
+  assert.equal(lines.some((l) => l.startsWith('BALANCE DUE') && l.includes('Rs 1,250,000')), true);
+  assert.equal(lines.some((l) => l.startsWith('Total Udhar Balance')), false);
+  for (const line of lines) {
+    assert.equal(line.length <= 42, true);
+  }
+});
+
 test('non-credit paid and unpaid receipts omit UDHAR / CREDIT lines', () => {
   const paid = buildReceiptFormatted({
     ...baseOrder,
