@@ -28,6 +28,7 @@ Complete every item below on the restaurant Windows PC before handover. See [DEP
 
 ## 4. Bixolon SRP-350plusIII Hardware Verification
 - [ ] **Cashier receipt test (`POST /api/printers/test` & live order):**
+- [ ] **Auto-print vs manual print decided with client:** confirm `auto_print` in **Admin -> Settings** (`true` by default) and test manual **Print Receipt** / **Print Kitchen Ticket** (`POST /api/orders/:id/print`) on the real Bixolon.
   - Centered double-size primary restaurant name + centered bold subtitle, address, and phone.
   - Items aligned cleanly within **42 columns** (`@ Rs X each` shown when `qty > 1`).
   - Bold `TOTAL`, plus bold `Cash Received` & `Change` on paid cash orders (when Cash Received entered).

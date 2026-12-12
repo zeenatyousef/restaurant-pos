@@ -115,6 +115,7 @@ test('allow_credit setting defaults false, validates boolean, exposes /settings/
       tax_percent: 0,
       service_charge_percent: 0,
       delivery_charge: 0,
+      auto_print: true,
     });
 
     const adminGetDefault = await fetch(`${baseUrl}/api/settings`, {
@@ -183,6 +184,7 @@ test('allow_credit setting defaults false, validates boolean, exposes /settings/
       tax_percent: 0,
       service_charge_percent: 0,
       delivery_charge: 0,
+      auto_print: true,
     });
 
     // 6b. Admin updates tax/service/delivery -> reflected as numbers on /settings/public
@@ -206,6 +208,7 @@ test('allow_credit setting defaults false, validates boolean, exposes /settings/
       tax_percent: 5,
       service_charge_percent: 10,
       delivery_charge: 150,
+      auto_print: true,
     });
 
     // 6c. Garbage/negative/missing values in DB fall back to 0 on /settings/public
@@ -221,7 +224,29 @@ test('allow_credit setting defaults false, validates boolean, exposes /settings/
       tax_percent: 0,
       service_charge_percent: 0,
       delivery_charge: 0,
+      auto_print: true,
     });
+
+    // 6d. Admin toggles auto_print: false -> reflected on /settings and /settings/public; invalid -> 400
+    const badAuto = await fetch(`${baseUrl}/api/settings`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ auto_print: 'false' }),
+    });
+    assert.equal(badAuto.status, 400);
+
+    const putAutoOff = await fetch(`${baseUrl}/api/settings`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ auto_print: false }),
+    });
+    assert.equal(putAutoOff.status, 200);
+    assert.equal((await putAutoOff.json()).auto_print, false);
+
+    const pubAutoOff = await fetch(`${baseUrl}/api/settings/public`, {
+      headers: { Authorization: `Bearer ${cashierToken}` },
+    });
+    assert.equal((await pubAutoOff.json()).auto_print, false);
 
     // 7. Admin disables allow_credit: false -> 200
     const putOff = await fetch(`${baseUrl}/api/settings`, {

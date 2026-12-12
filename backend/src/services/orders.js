@@ -33,7 +33,7 @@ export async function loadFullOrders(client, orderIds) {
   );
 
   const jobsRes = await client.query(
-    `SELECT id, order_id, printer, is_reprint, status, retries, last_error, created_at, printed_at
+    `SELECT id, order_id, printer, job_type, is_reprint, status, retries, last_error, created_at, printed_at
      FROM print_jobs
      WHERE order_id = ANY($1::int[])
      ORDER BY id DESC`,
@@ -61,6 +61,18 @@ export async function loadFullOrders(client, orderIds) {
     jobsByOrder.get(row.order_id).push({ ...row });
   }
 
+  const mapJobStatus = (jobs, printerName) => {
+    const latest = jobs.find(
+      (j) => j.printer === printerName && (j.job_type || 'order') === 'order' && j.status !== 'cancelled'
+    );
+    if (!latest) return 'not_printed';
+    if (latest.status === 'pending') return 'queued';
+    if (latest.status === 'printing') return 'printing';
+    if (latest.status === 'printed') return 'printed';
+    if (latest.status === 'failed') return 'failed';
+    return 'not_printed';
+  };
+
   const orderMap = new Map();
   for (const order of ordersRes.rows) {
     const jobs = (jobsByOrder.get(order.id) || []).map((j) => ({
@@ -68,6 +80,10 @@ export async function loadFullOrders(client, orderIds) {
       order_no: order.order_no,
       serial_no: order.serial_no,
     }));
+    const printStatus = {
+      receipt: mapJobStatus(jobs, 'cashier'),
+      kitchen: mapJobStatus(jobs, 'kitchen'),
+    };
 
     orderMap.set(order.id, {
       id: order.id,
@@ -99,6 +115,7 @@ export async function loadFullOrders(client, orderIds) {
       created_by: order.created_by ?? null,
       cashier_name: order.cashier_name ?? null,
       created_at: order.created_at,
+      print_status: printStatus,
       items: itemsByOrder.get(order.id) || [],
       print_jobs: jobs,
     });
