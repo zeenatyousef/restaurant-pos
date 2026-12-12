@@ -14,6 +14,11 @@ import {
   UtensilsCrossed,
 } from 'lucide-react';
 import { api, getLocalDateString } from '../../../api';
+import {
+  getOrderPrintStatus,
+  getPrintButtonLabel,
+  getPrintStatusMeta,
+} from '../printStatusHelpers.js';
 import OrderDetailModal from './OrderDetailModal.jsx';
 
 function formatPrice(amount) {
@@ -158,12 +163,20 @@ export default function OrdersScreen({
     onRefreshFailedJobs();
   }, [loadOrders, onRefreshFailedJobs]);
 
-  const handleOrderUpdated = useCallback(() => {
+  const handleOrderUpdated = useCallback((updatedOrder) => {
     loadOrders();
     if (onOrdersSummaryChange) {
       onOrdersSummaryChange();
     }
-  }, [loadOrders, onOrdersSummaryChange]);
+    if (updatedOrder?.status === 'cancelled' && typeof updatedOrder.kitchen_cancel_slip_queued === 'boolean') {
+      onShowToast(
+        'success',
+        updatedOrder.kitchen_cancel_slip_queued
+          ? `Order #${updatedOrder.order_no} cancelled — kitchen cancel slip queued.`
+          : `Order #${updatedOrder.order_no} cancelled (no kitchen cancel slip needed).`
+      );
+    }
+  }, [loadOrders, onOrdersSummaryChange, onShowToast]);
 
   const handleRefreshAll = () => {
     loadOrders();
@@ -427,8 +440,14 @@ export default function OrdersScreen({
                   ? order.items.reduce((sum, item) => sum + Number(item.qty || 0), 0)
                   : Number(order.item_count || 0);
 
-                const printingCashier = reprintingKey === `${order.id}:cashier`;
+                const printingReceipt =
+                  reprintingKey === `${order.id}:receipt` || reprintingKey === `${order.id}:cashier`;
                 const printingKitchen = reprintingKey === `${order.id}:kitchen`;
+                const printStatus = getOrderPrintStatus(order);
+                const receiptMeta = getPrintStatusMeta(printStatus.receipt);
+                const kitchenMeta = getPrintStatusMeta(printStatus.kitchen);
+                const kitchenNotPrinted =
+                  printStatus.kitchen === 'not_printed' && !isCancelled && order.status !== 'completed';
                 const isCompleting = completingId === order.id;
                 const cashReceived =
                   order.amount_received === null || order.amount_received === undefined
@@ -486,6 +505,21 @@ export default function OrdersScreen({
                               Table {order.table_no}
                             </span>
                           )}
+                          <span
+                            className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${receiptMeta.chipClass}`}
+                          >
+                            Receipt: {receiptMeta.label}
+                          </span>
+                          <span
+                            className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${kitchenMeta.chipClass}`}
+                          >
+                            Kitchen: {kitchenMeta.label}
+                          </span>
+                          {kitchenNotPrinted && (
+                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full border bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-700">
+                              Kitchen not printed
+                            </span>
+                          )}
                         </div>
 
                         <div className="flex items-center gap-2.5 text-xs text-[var(--pos-muted)] flex-wrap">
@@ -530,31 +564,37 @@ export default function OrdersScreen({
                       </div>
                     </div>
 
-                    {/* Reprint & Repeat buttons on every order row */}
+                    {/* Print/Reprint & Repeat buttons on every order row */}
                     <div
                       className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 pt-2.5 border-t border-[var(--pos-border)]"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <button
-                        type="button"
-                        disabled={printingCashier}
-                        onClick={() => onReprint(order.id, order.order_no, 'cashier')}
-                        className="h-11 px-4 rounded-xl border border-[var(--pos-border)] bg-[var(--pos-surface)] hover:border-[#EA580C] disabled:opacity-60 text-xs sm:text-sm font-semibold text-[var(--pos-text)] flex items-center justify-center gap-2 cursor-pointer transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
-                      >
-                        <Printer className="w-4 h-4 shrink-0" />
-                        <span>{printingCashier ? 'Printing...' : 'Reprint Receipt'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={printingKitchen}
-                        onClick={() => onReprint(order.id, order.order_no, 'kitchen')}
-                        className="h-11 px-4 rounded-xl border border-orange-200 dark:border-orange-800 bg-orange-50 dark:bg-orange-950/40 hover:bg-orange-100 dark:hover:bg-orange-950/60 disabled:opacity-60 text-xs sm:text-sm font-semibold text-[#EA580C] dark:text-orange-400 flex items-center justify-center gap-2 cursor-pointer transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
-                      >
-                        <ChefHat className="w-4 h-4 shrink-0" />
-                        <span>
-                          {printingKitchen ? 'Printing...' : 'Reprint Kitchen Ticket'}
-                        </span>
-                      </button>
+                      {!isCancelled && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={printingReceipt}
+                            onClick={() => onReprint(order.id, order.order_no, 'receipt')}
+                            className="h-11 px-4 rounded-xl border border-[var(--pos-border)] bg-[var(--pos-surface)] hover:border-[#EA580C] disabled:opacity-60 text-xs sm:text-sm font-semibold text-[var(--pos-text)] flex items-center justify-center gap-2 cursor-pointer transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
+                          >
+                            <Printer className="w-4 h-4 shrink-0" />
+                            <span>
+                              {getPrintButtonLabel('receipt', printStatus.receipt, printingReceipt)}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={printingKitchen}
+                            onClick={() => onReprint(order.id, order.order_no, 'kitchen')}
+                            className="h-11 px-4 rounded-xl border border-orange-200 dark:border-orange-800 bg-orange-50 dark:bg-orange-950/40 hover:bg-orange-100 dark:hover:bg-orange-950/60 disabled:opacity-60 text-xs sm:text-sm font-semibold text-[#EA580C] dark:text-orange-400 flex items-center justify-center gap-2 cursor-pointer transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
+                          >
+                            <ChefHat className="w-4 h-4 shrink-0" />
+                            <span>
+                              {getPrintButtonLabel('kitchen', printStatus.kitchen, printingKitchen)}
+                            </span>
+                          </button>
+                        </>
+                      )}
                       {onRepeatOrder && (
                         <button
                           type="button"

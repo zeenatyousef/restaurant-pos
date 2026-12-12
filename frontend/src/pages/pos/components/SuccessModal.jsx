@@ -1,5 +1,14 @@
 import { useEffect, useRef } from 'react';
-import { AlertTriangle, CheckCircle2, Clock, Loader2, RotateCcw } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChefHat,
+  Clock,
+  Loader2,
+  Printer,
+  RotateCcw,
+} from 'lucide-react';
+import { getPrintButtonLabel, getPrintStatusMeta } from '../printStatusHelpers.js';
 
 // The POS screen colours come from index.css (--pos-*). The fallbacks keep this
 // popup readable if it is ever rendered outside the /pos layout.
@@ -32,8 +41,14 @@ export default function SuccessModal({
   failed = [],
   reprinting = false,
   onReprint,
+  printStatus = { receipt: 'not_printed', kitchen: 'not_printed' },
+  printJobs = [],
+  printingTargets = {},
+  onPrintTarget,
+  onRetryJob,
   onClose,
 }) {
+  const isManual = status === 'manual';
   const isPrintFailed = status === 'print_failed';
   const isPrinting = status === 'printing';
   const failedSlips = normalizeFailedSlips(failed);
@@ -44,12 +59,12 @@ export default function SuccessModal({
     closeRef.current = onClose;
   }, [onClose]);
 
-  // Success closes itself after 3 seconds. A failed slip waits for the cashier.
+  // Auto-print success closes itself after 3 seconds. Manual mode and failed slips wait for cashier.
   useEffect(() => {
-    if (isPrintFailed) return undefined;
+    if (isPrintFailed || isManual) return undefined;
     const timer = setTimeout(() => closeRef.current?.(), 3000);
     return () => clearTimeout(timer);
-  }, [isPrintFailed, orderNumber]);
+  }, [isManual, isPrintFailed, orderNumber]);
 
   useEffect(() => {
     primaryButtonRef.current?.focus();
@@ -62,7 +77,7 @@ export default function SuccessModal({
         closeRef.current?.();
         return;
       }
-      if (e.key === 'Enter') {
+      if (e.key === 'Enter' && !isManual) {
         e.preventDefault();
         if (isPrintFailed) {
           if (!reprinting) onReprint?.();
@@ -74,7 +89,153 @@ export default function SuccessModal({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPrintFailed, onReprint, reprinting]);
+  }, [isManual, isPrintFailed, onReprint, reprinting]);
+
+  const findFailedJob = (target) => {
+    const printer = target === 'receipt' ? 'cashier' : 'kitchen';
+    return (printJobs || []).find((j) => j.printer === printer && j.status === 'failed') || null;
+  };
+
+  if (isManual) {
+    const receiptStatus = printStatus?.receipt || 'not_printed';
+    const kitchenStatus = printStatus?.kitchen || 'not_printed';
+    const receiptMeta = getPrintStatusMeta(receiptStatus);
+    const kitchenMeta = getPrintStatusMeta(kitchenStatus);
+    const failedReceiptJob = receiptStatus === 'failed' ? findFailedJob('receipt') : null;
+    const failedKitchenJob = kitchenStatus === 'failed' ? findFailedJob('kitchen') : null;
+
+    return (
+      <div
+        className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 backdrop-blur-[2px] p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="order-success-title"
+        onClick={() => closeRef.current?.()}
+        style={{ '--pos-font': POS_FONT }}
+      >
+        <div
+          className="w-full max-w-md rounded-2xl border shadow-2xl p-6 text-center"
+          style={{
+            fontFamily: 'var(--pos-font)',
+            background: 'var(--pos-card, #FFFFFF)',
+            borderColor: 'var(--pos-border, #E2E8F0)',
+            color: 'var(--pos-text, #0F172A)',
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div
+            aria-hidden="true"
+            className="mx-auto mb-3 w-14 h-14 rounded-2xl flex items-center justify-center bg-emerald-100 dark:bg-emerald-950/60"
+          >
+            <CheckCircle2 className="w-7 h-7" style={{ color: 'var(--pos-success, #16A34A)' }} />
+          </div>
+
+          <h2 id="order-success-title" className="text-lg sm:text-xl font-bold break-words">
+            Order #{orderNumber} placed
+          </h2>
+          <p className="mt-1 text-xs font-medium" style={{ color: 'var(--pos-muted, #64748B)' }}>
+            Print slips manually below, or start the next order.
+          </p>
+
+          <div className="mt-4 space-y-3 text-left">
+            {/* Receipt print row */}
+            <div className="rounded-xl border border-[var(--pos-border)] bg-[var(--pos-surface)] p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-[var(--pos-muted)]">
+                  Customer Receipt
+                </span>
+                <span
+                  data-testid="manual-receipt-status"
+                  className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${receiptMeta.chipClass}`}
+                >
+                  {receiptMeta.label}
+                </span>
+              </div>
+              <button
+                ref={primaryButtonRef}
+                type="button"
+                disabled={Boolean(printingTargets.receipt)}
+                onClick={() => onPrintTarget?.('receipt')}
+                className="w-full min-h-[46px] px-4 rounded-xl bg-[#0F172A] dark:bg-[#EA580C] hover:opacity-95 disabled:opacity-60 text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition duration-150"
+              >
+                <Printer className="w-4 h-4 shrink-0" />
+                <span>{getPrintButtonLabel('receipt', receiptStatus, Boolean(printingTargets.receipt))}</span>
+              </button>
+              {receiptStatus === 'failed' && (
+                <div className="flex items-center justify-between gap-2 text-xs text-[#DC2626] pt-1">
+                  <span className="truncate">{failedReceiptJob?.last_error || 'Receipt print failed'}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      failedReceiptJob ? onRetryJob?.(failedReceiptJob.id) : onPrintTarget?.('receipt')
+                    }
+                    className="shrink-0 px-2.5 py-1 rounded-lg bg-[#DC2626] text-white font-bold cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Kitchen print row */}
+            <div className="rounded-xl border border-[var(--pos-border)] bg-[var(--pos-surface)] p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-[var(--pos-muted)]">
+                  Kitchen Ticket
+                </span>
+                <span
+                  data-testid="manual-kitchen-status"
+                  className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${kitchenMeta.chipClass}`}
+                >
+                  {kitchenMeta.label}
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={Boolean(printingTargets.kitchen)}
+                onClick={() => onPrintTarget?.('kitchen')}
+                className="w-full min-h-[46px] px-4 rounded-xl bg-[#EA580C] hover:bg-[#C2410C] disabled:opacity-60 text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition duration-150"
+              >
+                <ChefHat className="w-4 h-4 shrink-0" />
+                <span>{getPrintButtonLabel('kitchen', kitchenStatus, Boolean(printingTargets.kitchen))}</span>
+              </button>
+              {kitchenStatus === 'failed' && (
+                <div className="flex items-center justify-between gap-2 text-xs text-[#DC2626] pt-1">
+                  <span className="truncate">{failedKitchenJob?.last_error || 'Kitchen print failed'}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      failedKitchenJob ? onRetryJob?.(failedKitchenJob.id) : onPrintTarget?.('kitchen')
+                    }
+                    className="shrink-0 px-2.5 py-1 rounded-lg bg-[#DC2626] text-white font-bold cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {kitchenStatus === 'not_printed' && (
+              <p
+                role="status"
+                className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-xs font-semibold text-amber-800 dark:text-amber-300"
+              >
+                Kitchen ko order nahi gaya — Kitchen Ticket print karein.
+              </p>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => closeRef.current?.()}
+            className="mt-4 w-full min-h-[44px] px-4 rounded-xl border border-[var(--pos-border)] bg-[var(--pos-surface)] text-sm font-semibold cursor-pointer"
+          >
+            Done / Next Order
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -150,39 +311,39 @@ export default function SuccessModal({
               <button
                 ref={primaryButtonRef}
                 type="button"
-                onClick={() => onReprint?.()}
                 disabled={reprinting}
-                className="w-full min-h-[48px] rounded-xl bg-[var(--pos-primary)] hover:brightness-95 disabled:opacity-60 text-white text-sm font-bold flex items-center justify-center gap-2 transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pos-primary)] cursor-pointer"
+                onClick={() => onReprint?.()}
+                className="w-full min-h-[48px] px-4 rounded-xl bg-[#EA580C] hover:bg-[#C2410C] disabled:opacity-60 text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition duration-150 active:scale-[0.98]"
               >
                 {reprinting ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
                   <RotateCcw className="w-4 h-4" />
                 )}
-                <span>{reprinting ? 'Reprinting...' : 'Reprint'}</span>
+                <span>{reprinting ? 'Reprinting...' : 'Reprint failed slip'}</span>
               </button>
-
               <button
                 type="button"
-                onClick={() => onClose?.()}
-                className="w-full min-h-[44px] rounded-xl border text-sm font-semibold transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pos-primary)] cursor-pointer"
+                disabled={reprinting}
+                onClick={() => closeRef.current?.()}
+                className="w-full min-h-[44px] px-4 rounded-xl border text-sm font-semibold cursor-pointer transition duration-150"
                 style={{
-                  backgroundColor: 'var(--pos-surface, #F1F5F9)',
                   borderColor: 'var(--pos-border, #E2E8F0)',
+                  background: 'var(--pos-surface, #F8FAFC)',
                   color: 'var(--pos-text, #0F172A)',
                 }}
               >
-                Close
+                Continue without printing
               </button>
             </>
           ) : (
             <button
               ref={primaryButtonRef}
               type="button"
-              onClick={() => onClose?.()}
-              className="w-full min-h-[48px] rounded-xl bg-[var(--pos-primary)] hover:brightness-95 text-white text-sm font-bold transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pos-primary)] cursor-pointer"
+              onClick={() => closeRef.current?.()}
+              className="w-full min-h-[48px] px-4 rounded-xl bg-[#0F172A] dark:bg-[#EA580C] text-white text-sm font-bold cursor-pointer transition duration-150 active:scale-[0.98]"
             >
-              OK
+              Done
             </button>
           )}
         </div>

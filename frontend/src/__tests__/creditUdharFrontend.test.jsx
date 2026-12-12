@@ -265,7 +265,7 @@ describe('Udhar (customer credit) frontend', () => {
       </ToastProvider>
     );
 
-    const toggle = await screen.findByRole('switch');
+    const toggle = await screen.findByRole('switch', { name: /Udhar/i });
     expect(toggle).toHaveAttribute('aria-checked', 'false');
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-checked', 'true');

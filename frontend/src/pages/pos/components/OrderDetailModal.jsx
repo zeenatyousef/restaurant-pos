@@ -11,6 +11,11 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../../../api';
+import {
+  getOrderPrintStatus,
+  getPrintButtonLabel,
+  getPrintStatusMeta,
+} from '../printStatusHelpers.js';
 
 function formatPrice(amount) {
   return `Rs ${Number(amount || 0).toLocaleString('en-PK')}`;
@@ -182,15 +187,12 @@ export default function OrderDetailModal({
   // Backend returns 403 "Only admin can cancel an order" for cashiers
   const isAdmin = api.getAuthUser()?.role === 'admin';
 
-  const printingCashier = order && reprintingKey === `${order.id}:cashier`;
+  const printingReceipt =
+    order && (reprintingKey === `${order.id}:receipt` || reprintingKey === `${order.id}:cashier`);
   const printingKitchen = order && reprintingKey === `${order.id}:kitchen`;
-
-  const latestByPrinter = {};
-  for (const job of order?.print_jobs || []) {
-    if (!latestByPrinter[job.printer]) {
-      latestByPrinter[job.printer] = job;
-    }
-  }
+  const printStatus = getOrderPrintStatus(order);
+  const receiptMeta = getPrintStatusMeta(printStatus.receipt);
+  const kitchenMeta = getPrintStatusMeta(printStatus.kitchen);
 
   return (
     <div
@@ -387,52 +389,53 @@ export default function OrderDetailModal({
                 </div>
 
                 {/* Reprint Slips */}
-                <div className="rounded-2xl border border-[var(--pos-border)] bg-[var(--pos-card)] p-4 space-y-2.5 shadow-xs">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <span className="text-xs font-bold uppercase tracking-wider text-[var(--pos-muted)]">
-                      Print &amp; Reprint
-                    </span>
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      {['cashier', 'kitchen'].map((printer) => {
-                        const job = latestByPrinter[printer];
-                        if (!job) return null;
-                        return (
-                          <span
-                            key={printer}
-                            className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border capitalize ${getPrintBadge(
-                              job.status
-                            )}`}
-                          >
-                            {printer}: {job.status}
-                          </span>
-                        );
-                      })}
+                {/* Print & Reprint */}
+                {!isCancelled && (
+                  <div className="rounded-2xl border border-[var(--pos-border)] bg-[var(--pos-card)] p-4 space-y-2.5 shadow-xs">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-xs font-bold uppercase tracking-wider text-[var(--pos-muted)]">
+                        Print &amp; Reprint
+                      </span>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span
+                          className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${receiptMeta.chipClass}`}
+                        >
+                          Receipt: {receiptMeta.label}
+                        </span>
+                        <span
+                          className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${kitchenMeta.chipClass}`}
+                        >
+                          Kitchen: {kitchenMeta.label}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={printingReceipt}
+                        onClick={() => handleReprintClick('receipt')}
+                        className="h-11 px-3 rounded-xl border border-[var(--pos-border)] bg-[var(--pos-surface)] hover:border-[#EA580C] disabled:opacity-60 text-xs sm:text-sm font-semibold text-[var(--pos-text)] flex items-center justify-center gap-2 cursor-pointer transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
+                      >
+                        <Printer className="w-4 h-4 shrink-0" />
+                        <span>
+                          {getPrintButtonLabel('receipt', printStatus.receipt, printingReceipt)}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={printingKitchen}
+                        onClick={() => handleReprintClick('kitchen')}
+                        className="h-11 px-3 rounded-xl border border-orange-200 dark:border-orange-800 bg-orange-50 dark:bg-orange-950/40 hover:bg-orange-100 dark:hover:bg-orange-950/60 disabled:opacity-60 text-xs sm:text-sm font-semibold text-[#EA580C] dark:text-orange-400 flex items-center justify-center gap-2 cursor-pointer transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
+                      >
+                        <ChefHat className="w-4 h-4 shrink-0" />
+                        <span>
+                          {getPrintButtonLabel('kitchen', printStatus.kitchen, printingKitchen)}
+                        </span>
+                      </button>
                     </div>
                   </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      disabled={printingCashier}
-                      onClick={() => handleReprintClick('cashier')}
-                      className="h-11 px-3 rounded-xl border border-[var(--pos-border)] bg-[var(--pos-surface)] hover:border-[#EA580C] disabled:opacity-60 text-xs sm:text-sm font-semibold text-[var(--pos-text)] flex items-center justify-center gap-2 cursor-pointer transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
-                    >
-                      <Printer className="w-4 h-4 shrink-0" />
-                      <span>{printingCashier ? 'Printing Receipt...' : 'Reprint Receipt'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={printingKitchen}
-                      onClick={() => handleReprintClick('kitchen')}
-                      className="h-11 px-3 rounded-xl border border-orange-200 dark:border-orange-800 bg-orange-50 dark:bg-orange-950/40 hover:bg-orange-100 dark:hover:bg-orange-950/60 disabled:opacity-60 text-xs sm:text-sm font-semibold text-[#EA580C] dark:text-orange-400 flex items-center justify-center gap-2 cursor-pointer transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
-                    >
-                      <ChefHat className="w-4 h-4 shrink-0" />
-                      <span>
-                        {printingKitchen ? 'Printing Kitchen...' : 'Reprint Kitchen Ticket'}
-                      </span>
-                    </button>
-                  </div>
-                </div>
+                )}
 
                 {/* Payment controls */}
                 {!isCancelled && (
@@ -523,6 +526,11 @@ export default function OrderDetailModal({
                     <p className="text-xs text-red-700 dark:text-red-300/90">
                       Cancelled orders stay in the list but are excluded from today&apos;s sales total.
                     </p>
+                    {printStatus.kitchen === 'not_printed' && (
+                      <p className="text-xs font-semibold text-amber-800 dark:text-amber-300 bg-amber-100/80 dark:bg-amber-950/50 rounded-lg px-2.5 py-1.5">
+                        Kitchen ticket kabhi print nahi hui — kitchen cancel slip nahi banegi.
+                      </p>
+                    )}
                     <div className="flex items-center gap-2 flex-wrap">
                       <button
                         type="button"
