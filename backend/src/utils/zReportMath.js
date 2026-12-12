@@ -34,6 +34,7 @@ export function calculateShiftZReport({
   shiftOrders = [],
   cancelledOrdersInShift = [],
   shiftPayments = [],
+  voidedCrossShiftCreditPayments = [],
   openingCash = 0,
   countCancelledPaidAsRefund = COUNT_CANCELLED_PAID_AS_REFUND,
 }) {
@@ -94,6 +95,18 @@ export function calculateShiftZReport({
       cardRefunds += total;
     } else if (o.payment_method === 'online') {
       onlineRefunds += total;
+    }
+  }
+
+  for (const vp of voidedCrossShiftCreditPayments) {
+    const amt = toNumber(vp.amount) || 0;
+    if (amt <= 0) continue;
+    if (vp.method === 'cash') {
+      cashRefunds += amt;
+    } else if (vp.method === 'card') {
+      cardRefunds += amt;
+    } else if (vp.method === 'online') {
+      onlineRefunds += amt;
     }
   }
 

@@ -110,6 +110,36 @@ function validateOrderRequest(body) {
     return { error: 'customer_id is only allowed for credit orders' };
   }
 
+  const { paid_now, paid_now_method } = body;
+  let parsedPaidNow = null;
+  let parsedPaidNowMethod = null;
+  const hasPaidNow = paid_now !== undefined && paid_now !== null && paid_now !== '';
+  const hasPaidNowMethod = paid_now_method !== undefined && paid_now_method !== null && paid_now_method !== '';
+
+  if (hasPaidNow) {
+    if (normalizedPaymentMethod !== 'credit') {
+      return { error: 'paid_now is only allowed for credit orders' };
+    }
+    if (typeof paid_now === 'boolean') {
+      return { error: 'paid_now must be a positive number' };
+    }
+    const numPaidNow = Number(paid_now);
+    if (!Number.isFinite(numPaidNow) || numPaidNow <= 0) {
+      return { error: 'paid_now must be a positive number' };
+    }
+    if (Math.round(numPaidNow * 100) !== numPaidNow * 100) {
+      return { error: 'paid_now can have at most 2 decimal places' };
+    }
+    parsedPaidNow = roundMoney(numPaidNow);
+
+    if (!hasPaidNowMethod || !['cash', 'card', 'online'].includes(paid_now_method)) {
+      return { error: 'paid_now_method must be one of: cash, card, online' };
+    }
+    parsedPaidNowMethod = paid_now_method;
+  } else if (hasPaidNowMethod) {
+    return { error: 'paid_now_method is only allowed when paid_now is provided' };
+  }
+
   let parsedAmountReceived;
   try {
     parsedAmountReceived = parseAmountReceived(amount_received);
@@ -178,6 +208,8 @@ function validateOrderRequest(body) {
       discount: roundMoney(rawDiscount),
       notes: orderNotesRes.value,
       payment_method: normalizedPaymentMethod,
+      paid_now: parsedPaidNow,
+      paid_now_method: parsedPaidNowMethod,
       amount_received: parsedAmountReceived,
       items: normalizedItems,
     },
@@ -318,12 +350,18 @@ router.post('/orders', requireAuthMw, requireRoleMw('admin', 'cashier'), async (
 
       const taxable = roundMoney(subtotal - data.discount);
       const taxAmount = roundMoney((taxable * taxPercent) / 100);
-      const serviceCharge = roundMoney((taxable * serviceChargePercent) / 100);
+      const serviceCharge =
+        data.order_type === 'dine_in' ? roundMoney((taxable * serviceChargePercent) / 100) : 0;
       const deliveryCharge = data.order_type === 'delivery' ? roundMoney(deliveryChargeRate) : 0;
       const total = roundMoney(taxable + taxAmount + serviceCharge + deliveryCharge);
 
+      if (data.paid_now !== null && data.paid_now >= total) {
+        throw new HttpError(400, 'paid_now must be less than the order total; use a normal paid order');
+      }
+
       let creditCustomer = null;
       let creditBalanceBefore = 0;
+      let creditBalanceAfter = null;
       if (data.payment_method === 'credit') {
         const { rows: custRows } = await client.query(
           `SELECT id, name, phone, credit_limit, is_active
@@ -342,9 +380,10 @@ router.post('/orders', requireAuthMw, requireRoleMw('admin', 'cashier'), async (
 
         const balSummary = await getCustomerBalanceSummaryFn(client, creditCustomer.id);
         creditBalanceBefore = balSummary.balance;
+        creditBalanceAfter = roundMoney(creditBalanceBefore + total - (data.paid_now || 0));
         const creditLimit =
           creditCustomer.credit_limit === null ? null : toNumber(creditCustomer.credit_limit);
-        if (creditLimit !== null && creditLimit > 0 && roundMoney(creditBalanceBefore + total) > creditLimit) {
+        if (creditLimit !== null && creditLimit > 0 && creditBalanceAfter > creditLimit) {
           throw new HttpError(
             400,
             `Credit limit exceeded for ${creditCustomer.name} (limit: Rs ${creditLimit}, balance: Rs ${creditBalanceBefore}, order total: Rs ${total})`
@@ -373,13 +412,13 @@ router.post('/orders', requireAuthMw, requireRoleMw('admin', 'cashier'), async (
            order_date, order_no, order_type, table_no, customer_id, customer_name, customer_phone,
            delivery_address, subtotal, discount, tax_percent, tax_amount, service_charge,
            delivery_charge, total, payment_method, payment_status, notes, created_by,
-           amount_received, shift_id
+           amount_received, shift_id, customer_balance_after
          )
          VALUES (
            CURRENT_DATE, $1, $2, $3, $4, $5, $6,
            $7, $8, $9, $10, $11, $12,
            $13, $14, $15, $16, $17, $18,
-           $19, $20
+           $19, $20, $21
          )
          RETURNING id`,
         [
@@ -403,10 +442,27 @@ router.post('/orders', requireAuthMw, requireRoleMw('admin', 'cashier'), async (
           req.user.id,
           amountReceived,
           shiftId,
+          creditBalanceAfter,
         ]
       );
 
       const orderId = orderRows[0].id;
+
+      if (data.payment_method === 'credit' && data.paid_now > 0) {
+        await client.query(
+          `INSERT INTO customer_payments (customer_id, amount, method, note, shift_id, created_by, order_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [
+            creditCustomer.id,
+            data.paid_now,
+            data.paid_now_method,
+            `Paid at order #${orderNo}`,
+            shiftId,
+            req.user.id,
+            orderId,
+          ]
+        );
+      }
 
       for (const item of resolvedItems) {
         await client.query(
@@ -448,8 +504,10 @@ router.post('/orders', requireAuthMw, requireRoleMw('admin', 'cashier'), async (
             customer_id: creditCustomer.id,
             customer_name: creditCustomer.name,
             total,
+            paid_now: data.paid_now || 0,
+            paid_now_method: data.paid_now_method || null,
             balance_before: creditBalanceBefore,
-            balance_after: roundMoney(creditBalanceBefore + total),
+            balance_after: creditBalanceAfter,
           },
         });
       }
@@ -679,7 +737,28 @@ router.patch('/orders/:id/status', requireAuthMw, requireRoleMw('admin', 'cashie
       }
 
       let kitchenCancelSlipQueued = false;
+      let creditAdvanceRefunded = 0;
       if (nextStatus === 'cancelled') {
+        if (existing.payment_method === 'credit') {
+          const { rows: linkedPayments } = await client.query(
+            `SELECT id, amount, method, shift_id
+             FROM customer_payments
+             WHERE order_id = $1 AND voided_at IS NULL
+             FOR UPDATE`,
+            [id]
+          );
+          if (linkedPayments.length > 0) {
+            await client.query(
+              `UPDATE customer_payments
+               SET voided_at = now(), voided_by = $1
+               WHERE order_id = $2 AND voided_at IS NULL`,
+              [req.user.id, id]
+            );
+            creditAdvanceRefunded = roundMoney(
+              linkedPayments.reduce((sum, p) => sum + (toNumber(p.amount) || 0), 0)
+            );
+          }
+        }
         const { rows: kitchenPrintedRows } = await client.query(
           `SELECT 1 FROM print_jobs
            WHERE order_id = $1 AND printer = 'kitchen' AND job_type = 'order' AND status IN ('printed', 'printing')
@@ -722,6 +801,7 @@ router.patch('/orders/:id/status', requireAuthMw, requireRoleMw('admin', 'cashie
         wasCancelled: nextStatus === 'cancelled',
         wasPaid: existing.payment_status === 'paid',
         kitchenCancelSlipQueued,
+        creditAdvanceRefunded,
       };
     });
 
@@ -733,6 +813,7 @@ router.patch('/orders/:id/status', requireAuthMw, requireRoleMw('admin', 'cashie
         ...result.order,
         was_paid: result.wasPaid,
         kitchen_cancel_slip_queued: result.kitchenCancelSlipQueued,
+        credit_advance_refunded: result.creditAdvanceRefunded,
       });
     }
 

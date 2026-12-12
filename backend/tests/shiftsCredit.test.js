@@ -102,6 +102,9 @@ test('GET /shifts/preview matches POST /shifts/close and GET /shifts defaults ne
       if (sql.includes('FROM orders') && sql.includes("status = 'cancelled'")) {
         return { rows: [] };
       }
+      if (sql.includes('JOIN orders o ON o.id = p.order_id')) {
+        return { rows: [] };
+      }
       if (sql.includes('FROM customer_payments')) {
         return {
           rows: [
