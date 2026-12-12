@@ -97,6 +97,7 @@ const mockExpenses = initialExpenses.map((e) => ({ ...e }));
 let mockSettings = {
   ...initialSettings,
   allow_credit: initialSettings.allow_credit === true || initialSettings.allow_credit === 'true',
+  auto_print: initialSettings.auto_print !== false && initialSettings.auto_print !== 'false',
 };
 const mockCustomers = [
   {
@@ -154,11 +155,24 @@ function getJobsForOrder(orderId) {
     .map(clonePrintJob);
 }
 
+function mapMockJobStatus(jobs, printer) {
+  const job = jobs.find((j) => j.printer === printer);
+  if (!job) return 'not_printed';
+  if (job.status === 'pending') return 'queued';
+  if (job.status === 'cancelled') return 'not_printed';
+  return job.status;
+}
+
 function cloneOrder(order) {
+  const jobs = getJobsForOrder(order.id);
   return {
     ...order,
     items: order.items ? order.items.map((item) => ({ ...item })) : [],
-    print_jobs: getJobsForOrder(order.id),
+    print_jobs: jobs,
+    print_status: {
+      receipt: mapMockJobStatus(jobs, 'cashier'),
+      kitchen: mapMockJobStatus(jobs, 'kitchen'),
+    },
   };
 }
 
@@ -436,41 +450,100 @@ function mockCreateOrder(payload) {
 
   mockOrders.push(created);
 
-  // Queue 2 print jobs (cashier + kitchen) starting as pending, then resolve asynchronously
-  const nowIso = new Date().toISOString();
-  const createdJobs = ['cashier', 'kitchen'].map((printer) => {
-    const job = {
-      id: nextPrintJobId++,
-      order_id: created.id,
-      order_no: created.order_no,
-      serial_no: created.serial_no,
-      printer,
-      is_reprint: false,
-      status: 'pending',
-      retries: 0,
-      last_error: null,
-      created_at: nowIso,
-      printed_at: null,
-    };
-    mockPrintJobs.push(job);
-    return job;
-  });
+  const autoPrint = mockSettings.auto_print !== false && mockSettings.auto_print !== 'false';
+  if (autoPrint) {
+    // Queue 2 print jobs (cashier + kitchen) starting as pending, then resolve asynchronously
+    const nowIso = new Date().toISOString();
+    const createdJobs = ['cashier', 'kitchen'].map((printer) => {
+      const job = {
+        id: nextPrintJobId++,
+        order_id: created.id,
+        order_no: created.order_no,
+        serial_no: created.serial_no,
+        printer,
+        is_reprint: false,
+        status: 'pending',
+        retries: 0,
+        last_error: null,
+        created_at: nowIso,
+        printed_at: null,
+      };
+      mockPrintJobs.push(job);
+      return job;
+    });
 
-  setTimeout(() => {
-    for (const job of createdJobs) {
-      if (shouldFailPrinter(job.printer)) {
-        job.status = 'failed';
-        job.last_error = `${job.printer === 'cashier' ? 'Cashier' : 'Kitchen'
-          } printer offline (simulated failure)`;
-      } else {
-        job.status = 'printed';
-        job.last_error = null;
-        job.printed_at = new Date().toISOString();
+    setTimeout(() => {
+      for (const job of createdJobs) {
+        if (shouldFailPrinter(job.printer)) {
+          job.status = 'failed';
+          job.last_error = `${job.printer === 'cashier' ? 'Cashier' : 'Kitchen'
+            } printer offline (simulated failure)`;
+        } else {
+          job.status = 'printed';
+          job.last_error = null;
+          job.printed_at = new Date().toISOString();
+        }
       }
-    }
-  }, 700);
+    }, 700);
+  }
 
-  return wait(cloneOrder(created));
+  return wait({
+    ...cloneOrder(created),
+    printing: autoPrint ? 'auto' : 'manual',
+  });
+}
+
+function mockPrintOrder(orderId, target) {
+  if (target !== 'receipt' && target !== 'kitchen') {
+    return Promise.reject(new Error('target must be receipt or kitchen'));
+  }
+  const order = mockOrders.find((o) => Number(o.id) === Number(orderId));
+  if (!order) return Promise.reject(new Error('Order not found'));
+  if (order.status === 'cancelled') {
+    return Promise.reject(new Error('Cancelled orders cannot be printed'));
+  }
+  const printer = target === 'receipt' ? 'cashier' : 'kitchen';
+  const active = mockPrintJobs.find(
+    (j) =>
+      Number(j.order_id) === Number(orderId) &&
+      j.printer === printer &&
+      (j.status === 'pending' || j.status === 'printing')
+  );
+  if (active) {
+    return wait({ ...active, order_no: order.order_no, message: 'already queued' });
+  }
+  const isReprint = mockPrintJobs.some(
+    (j) =>
+      Number(j.order_id) === Number(orderId) &&
+      j.printer === printer &&
+      j.status === 'printed'
+  );
+  const job = {
+    id: nextPrintJobId++,
+    order_id: order.id,
+    order_no: order.order_no,
+    serial_no: order.serial_no,
+    printer,
+    job_type: 'order',
+    is_reprint: isReprint,
+    status: 'pending',
+    retries: 0,
+    last_error: null,
+    created_at: new Date().toISOString(),
+    printed_at: null,
+  };
+  mockPrintJobs.push(job);
+  setTimeout(() => {
+    if (shouldFailPrinter(printer)) {
+      job.status = 'failed';
+      job.last_error = `${printer === 'cashier' ? 'Cashier' : 'Kitchen'} printer offline (simulated failure)`;
+    } else {
+      job.status = 'printed';
+      job.last_error = null;
+      job.printed_at = new Date().toISOString();
+    }
+  }, 500);
+  return wait({ ...job });
 }
 
 function mockUpdateOrderStatus(id, status) {
@@ -481,6 +554,20 @@ function mockUpdateOrderStatus(id, status) {
   const existing = mockOrders[index];
   const wasPaid = status === 'cancelled' && existing.payment_status === 'paid';
   const openShift = mockShifts.find((s) => s.status === 'open') || mockShifts[mockShifts.length - 1];
+  let kitchenCancelQueued = false;
+  if (status === 'cancelled') {
+    const kitchenJobs = getJobsForOrder(existing.id).filter((j) => j.printer === 'kitchen');
+    const kitchenStatus = mapMockJobStatus(kitchenJobs, 'kitchen');
+    kitchenCancelQueued = kitchenStatus === 'printed' || kitchenStatus === 'printing';
+    for (const j of mockPrintJobs) {
+      if (
+        Number(j.order_id) === Number(existing.id) &&
+        (j.status === 'pending' || j.status === 'failed')
+      ) {
+        j.status = 'cancelled';
+      }
+    }
+  }
   const updated = {
     ...existing,
     status,
@@ -492,6 +579,7 @@ function mockUpdateOrderStatus(id, status) {
   const result = cloneOrder(updated);
   if (status === 'cancelled') {
     result.was_paid = wasPaid;
+    result.kitchen_cancel_slip_queued = kitchenCancelQueued;
   }
   return wait(result);
 }
@@ -1333,6 +1421,10 @@ function mockUpdateSettings(payload) {
     payload?.allow_credit === undefined
       ? Boolean(mockSettings.allow_credit)
       : Boolean(payload.allow_credit);
+  const nextAutoPrint =
+    payload?.auto_print === undefined
+      ? Boolean(mockSettings.auto_print)
+      : Boolean(payload.auto_print);
   mockSettings = {
     ...mockSettings,
     ...payload,
@@ -1343,6 +1435,7 @@ function mockUpdateSettings(payload) {
     ),
     delivery_charge: Math.max(0, Number(payload?.delivery_charge ?? mockSettings.delivery_charge) || 0),
     allow_credit: nextAllowCredit,
+    auto_print: nextAutoPrint,
   };
   return wait({ ...mockSettings });
 }
@@ -1616,6 +1709,10 @@ export const api = {
     USE_MOCK
       ? mockUpdateOrderPayment(id, payment)
       : request('PATCH', `/orders/${id}/payment`, payment),
+  printOrder: (orderId, target) =>
+    USE_MOCK
+      ? mockPrintOrder(orderId, target)
+      : request('POST', `/orders/${orderId}/print`, { target }),
   reprintOrder: (orderId, printer) =>
     USE_MOCK
       ? mockReprintOrder(orderId, printer)
@@ -1771,6 +1868,8 @@ export const api = {
             Number(mockSettings.service_charge_percent) || 0
           ),
           delivery_charge: Math.max(0, Number(mockSettings.delivery_charge) || 0),
+          auto_print:
+            mockSettings.auto_print !== false && mockSettings.auto_print !== 'false',
         })
       : request('GET', '/settings/public'),
   getCustomers: (params = {}) => {

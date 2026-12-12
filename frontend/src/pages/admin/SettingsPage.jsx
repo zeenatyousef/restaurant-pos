@@ -22,6 +22,7 @@ export default function SettingsPage() {
     service_charge_percent: '0',
     delivery_charge: '0',
     allow_credit: false,
+    auto_print: true,
     cashier_printer: '',
     kitchen_printer_ip: '',
   });
@@ -45,6 +46,7 @@ export default function SettingsPage() {
           service_charge_percent: String(data.service_charge_percent ?? 0),
           delivery_charge: String(data.delivery_charge ?? 0),
           allow_credit: data.allow_credit === true || data.allow_credit === 'true',
+          auto_print: data.auto_print !== false && data.auto_print !== 'false',
           cashier_printer: data.cashier_printer || '',
           kitchen_printer_ip: data.kitchen_printer_ip || '',
         });
@@ -95,6 +97,7 @@ export default function SettingsPage() {
         service_charge_percent: service,
         delivery_charge: delivery,
         allow_credit: Boolean(form.allow_credit),
+        auto_print: Boolean(form.auto_print),
         cashier_printer: form.cashier_printer.trim(),
         kitchen_printer_ip: form.kitchen_printer_ip.trim(),
       });
@@ -259,6 +262,40 @@ export default function SettingsPage() {
               <span
                 className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${
                   form.allow_credit ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+
+          <div className="mt-3 flex items-center justify-between gap-4 rounded-xl bg-[var(--pos-surface)] p-3.5 border border-[var(--pos-border)]">
+            <div className="min-w-0">
+              <label
+                htmlFor="set-auto-print"
+                className="text-sm font-bold text-[var(--pos-text)] cursor-pointer"
+              >
+                Auto-print slips when an order is placed
+              </label>
+              <p className="text-xs text-[var(--pos-muted)] mt-0.5">
+                OFF = cashier prints the receipt and the kitchen ticket with buttons.
+              </p>
+            </div>
+            <button
+              id="set-auto-print"
+              type="button"
+              role="switch"
+              aria-checked={Boolean(form.auto_print)}
+              onClick={() =>
+                setForm((p) => ({ ...p, auto_print: !p.auto_print }))
+              }
+              className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C] ${
+                form.auto_print
+                  ? 'bg-[#EA580C]'
+                  : 'bg-slate-300 dark:bg-slate-600'
+              }`}
+            >
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${
+                  form.auto_print ? 'translate-x-6' : 'translate-x-1'
                 }`}
               />
             </button>

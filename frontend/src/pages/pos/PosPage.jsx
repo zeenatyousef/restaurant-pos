@@ -143,6 +143,8 @@ export default function PosPage({ user, onLogout }) {
   const latestOrderIdRef = useRef(null);
   const [orderSuccess, setOrderSuccess] = useState(null);
   const [printModal, setPrintModal] = useState(null);
+  const [printingTargets, setPrintingTargets] = useState({});
+  const printingTargetsRef = useRef({});
   const [reprinting, setReprinting] = useState(false);
 
   // Printing, toast (with 10s undo) & offline state
@@ -159,6 +161,7 @@ export default function PosPage({ user, onLogout }) {
   const isAdmin = api.getAuthUser()?.role === 'admin';
   const [billingRates, setBillingRates] = useState({
     allow_credit: false,
+    auto_print: true,
     tax_percent: 0,
     service_charge_percent: 0,
     delivery_charge: 0,
@@ -170,13 +173,14 @@ export default function PosPage({ user, onLogout }) {
       const s = await api.getPublicSettings();
       setBillingRates({
         allow_credit: Boolean(s?.allow_credit),
+        auto_print: s?.auto_print !== false,
         tax_percent: Number(s?.tax_percent) || 0,
         service_charge_percent: Number(s?.service_charge_percent) || 0,
         delivery_charge: Number(s?.delivery_charge) || 0,
       });
     } catch {
-      // On any fetch error treat allow_credit as false (safe)
-      setBillingRates((prev) => ({ ...prev, allow_credit: false }));
+      // On any fetch error treat allow_credit as false and auto_print as true (safe)
+      setBillingRates((prev) => ({ ...prev, allow_credit: false, auto_print: true }));
     }
   }, []);
 
@@ -990,6 +994,21 @@ export default function PosPage({ user, onLogout }) {
       refreshCustomers();
     }
 
+    const isManualPrint = created.printing === 'manual' || !billingRates.auto_print;
+    if (isManualPrint) {
+      setPrintingTargets({});
+      printingTargetsRef.current = {};
+      setPrintModal({
+        orderId: created.id,
+        orderNumber: created.order_no,
+        status: 'manual',
+        printStatus: created.print_status || { receipt: 'not_printed', kitchen: 'not_printed' },
+        printJobs: created.print_jobs || [],
+        failedJobs: [],
+      });
+      return;
+    }
+
     // Read the order back to see how the receipt and kitchen slip printed
     try {
       const checked = await waitForPrintJobs(created.id);
@@ -1113,26 +1132,98 @@ export default function PosPage({ user, onLogout }) {
     placing,
   ]);
 
+  const handleManualPrintTarget = useCallback(
+    async (target) => {
+      if (!printModal?.orderId) return;
+      if (printingTargetsRef.current[target]) return;
+
+      const orderId = printModal.orderId;
+      printingTargetsRef.current = { ...printingTargetsRef.current, [target]: true };
+      setPrintingTargets((prev) => ({ ...prev, [target]: true }));
+
+      try {
+        const res = await api.printOrder(orderId, target);
+        if (res?.message === 'already queued') {
+          showToast('info', `${target === 'receipt' ? 'Receipt' : 'Kitchen ticket'} already queued`);
+        }
+        setPrintModal((prev) =>
+          prev && prev.orderId === orderId
+            ? {
+                ...prev,
+                printStatus: {
+                  ...(prev.printStatus || {}),
+                  [target]: 'queued',
+                },
+              }
+            : prev
+        );
+      } catch (err) {
+        showToast('error', err?.message || `Failed to print ${target}`);
+        printingTargetsRef.current = { ...printingTargetsRef.current, [target]: false };
+        setPrintingTargets((prev) => ({ ...prev, [target]: false }));
+        return;
+      }
+
+      printingTargetsRef.current = { ...printingTargetsRef.current, [target]: false };
+      setPrintingTargets((prev) => ({ ...prev, [target]: false }));
+
+      // Poll GET /orders/:id every ~1.5s up to ~20s until target settles
+      for (let attempt = 0; attempt < 13; attempt += 1) {
+        await new Promise((r) => setTimeout(r, 1500));
+        if (latestOrderIdRef.current !== orderId) break;
+        try {
+          const refreshed = await api.getOrder(orderId);
+          if (!refreshed) break;
+          setOrderSuccess((prev) => (prev && prev.id === refreshed.id ? refreshed : prev));
+          const nextStatus = refreshed.print_status || {};
+          setPrintModal((prev) =>
+            prev && prev.orderId === orderId
+              ? {
+                  ...prev,
+                  printStatus: nextStatus,
+                  printJobs: refreshed.print_jobs || [],
+                }
+              : prev
+          );
+          const settled = nextStatus[target] === 'printed' || nextStatus[target] === 'failed';
+          if (settled) break;
+        } catch {
+          break;
+        }
+      }
+      refreshFailedJobs();
+    },
+    [printModal?.orderId, refreshFailedJobs, showToast]
+  );
+
   const handleReprint = useCallback(
-    async (orderId, orderNo, printer) => {
-      const key = `${orderId}:${printer}`;
-      const label = printer === 'cashier' ? 'Receipt' : 'Kitchen ticket';
+    async (orderId, orderNo, printerOrTarget) => {
+      const target = printerOrTarget === 'cashier' ? 'receipt' : printerOrTarget;
+      const key = `${orderId}:${target}`;
+      const label = target === 'receipt' ? 'Receipt' : 'Kitchen ticket';
       try {
         setReprintingKey(key);
-        await api.reprintOrder(orderId, printer);
-        showToast('success', `${label} reprinted for Order #${orderNo}`);
+        const res = await api.printOrder(orderId, target);
+        if (res?.message === 'already queued') {
+          showToast('info', `${label} for Order #${orderNo} is already queued`);
+        } else {
+          showToast('success', `${label} queued for Order #${orderNo}`);
+        }
+        if (orderSuccess && Number(orderSuccess.id) === Number(orderId)) {
+          api.getOrder(orderId).then(setOrderSuccess).catch(() => {});
+        }
+        refreshOrdersAndSales();
       } catch (err) {
         showToast(
           'error',
-          `Order #${orderNo} ${label.toLowerCase()} failed: ${err.message || 'Printer error'
-          }`
+          `Order #${orderNo} ${label.toLowerCase()} failed: ${err.message || 'Printer error'}`
         );
       } finally {
         setReprintingKey(null);
         refreshFailedJobs();
       }
     },
-    [refreshFailedJobs, showToast]
+    [orderSuccess, refreshFailedJobs, refreshOrdersAndSales, showToast]
   );
 
   const handleRetryPrintJob = useCallback(
@@ -1694,11 +1785,16 @@ export default function PosPage({ user, onLogout }) {
         <SuccessModal
           status={printModal.status}
           orderNumber={printModal.orderNumber}
-          failed={printModal.failedJobs.map((job) =>
+          failed={(printModal.failedJobs || []).map((job) =>
             job.printer === 'cashier' ? 'receipt' : job.printer
           )}
           reprinting={reprinting}
           onReprint={handleModalReprint}
+          printStatus={printModal.printStatus}
+          printJobs={printModal.printJobs}
+          printingTargets={printingTargets}
+          onPrintTarget={handleManualPrintTarget}
+          onRetryJob={handleRetryPrintJob}
           onClose={() => {
             if (reprinting) return;
             setPrintModal(null);
