@@ -32,6 +32,8 @@ export default function OrderConfirmModal({
   customerPhone,
   deliveryAddress,
   paymentMethod,
+  paidNow = 0,
+  paidNowMethod = '',
   subtotal,
   taxPercent = 0,
   taxAmount = 0,
@@ -207,6 +209,18 @@ export default function OrderConfirmModal({
               <span>Total (Preview)</span>
               <span className="text-2xl text-[#EA580C]">{formatPrice(total)}</span>
             </div>
+            {paymentMethod === 'credit' && Number(paidNow) > 0 && (
+              <div className="pt-1.5 border-t border-[var(--pos-border)] space-y-1 text-xs">
+                <div className="flex justify-between text-[#16A34A] dark:text-emerald-400 font-bold">
+                  <span>Paid now ({String(paidNowMethod || '').toUpperCase()})</span>
+                  <span>{formatPrice(paidNow)}</span>
+                </div>
+                <div className="flex justify-between font-bold text-[var(--pos-text)]">
+                  <span>Baqi udhar (is order ka)</span>
+                  <span>{formatPrice(Math.max(0, Number(total) - Number(paidNow)))}</span>
+                </div>
+              </div>
+            )}
             {showCashSummary && (
               <div className="flex justify-between text-xs font-bold text-[#16A34A] dark:text-emerald-400 pt-1">
                 <span>Cash Received: {formatPrice(parsedCash)}</span>

@@ -73,6 +73,11 @@ export function loadActiveCart(user, storage = defaultStorage(), now = Date.now(
       paymentMethod === 'credit' && Number.isInteger(customerIdNum) && customerIdNum > 0
         ? customerIdNum
         : null;
+    const paidNow = paymentMethod === 'credit' ? toText(parsed.paidNow) : '';
+    const paidNowMethod =
+      paymentMethod === 'credit' && ['cash', 'card', 'online'].includes(parsed.paidNowMethod)
+        ? parsed.paidNowMethod
+        : '';
 
     return {
       savedAt,
@@ -80,6 +85,8 @@ export function loadActiveCart(user, storage = defaultStorage(), now = Date.now(
       orderType,
       tableNo: toText(parsed.tableNo),
       customerId,
+      paidNow,
+      paidNowMethod,
       customerName: toText(parsed.customerName),
       customerPhone: toText(parsed.customerPhone),
       deliveryAddress: toText(parsed.deliveryAddress),
@@ -110,6 +117,11 @@ export function saveActiveCart(user, state, storage = defaultStorage(), now = Da
         state.paymentMethod === 'credit' && Number.isInteger(Number(state.customerId)) && Number(state.customerId) > 0
           ? Number(state.customerId)
           : null,
+      paidNow: state.paymentMethod === 'credit' ? toText(state.paidNow) : '',
+      paidNowMethod:
+        state.paymentMethod === 'credit' && ['cash', 'card', 'online'].includes(state.paidNowMethod)
+          ? state.paidNowMethod
+          : '',
       customerName: toText(state.customerName),
       customerPhone: toText(state.customerPhone),
       deliveryAddress: toText(state.deliveryAddress),

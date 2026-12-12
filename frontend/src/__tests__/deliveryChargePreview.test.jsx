@@ -65,9 +65,9 @@ describe('computeOrderPreviewTotals', () => {
       deliveryChargeRate: 150,
     });
     expect(delivery.taxAmount).toBe(50);
-    expect(delivery.serviceCharge).toBe(100);
+    expect(delivery.serviceCharge).toBe(0);
     expect(delivery.deliveryCharge).toBe(150);
-    expect(delivery.total).toBe(1300);
+    expect(delivery.total).toBe(1200);
   });
 });
 
@@ -108,7 +108,8 @@ describe('POS cart preview with /settings/public for cashier', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Delivery' }));
     expect(screen.getByText('Delivery Charge')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Place Order · Rs 1,300/i })).toBeInTheDocument();
+    expect(screen.queryByText('Service Charge (10%)')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Place Order · Rs 1,200/i })).toBeInTheDocument();
     expect(screen.queryByLabelText(/Amount Received/i)).not.toBeInTheDocument();
   });
 

@@ -313,6 +313,11 @@ export default function CashierCustomersModal({ open, onClose, onShowToast }) {
                           <span className={`font-bold uppercase ${p.voided_at ? 'line-through text-[var(--pos-muted)]' : ''}`}>
                             {p.method}
                           </span>
+                          {p.order_id && p.order_no && (
+                            <span className="ml-2 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-orange-100 dark:bg-orange-950/50 text-[#EA580C]">
+                              Paid at order #{p.order_no}
+                            </span>
+                          )}
                           {p.note && <span className="text-[var(--pos-muted)] ml-2">{p.note}</span>}
                           {p.voided_at && <span className="ml-2 text-[#DC2626] font-semibold">(Voided)</span>}
                         </div>

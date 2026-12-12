@@ -82,12 +82,14 @@ export default function OrderDetailModal({
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('cash');
   const [refundWarning, setRefundWarning] = useState('');
+  const [advanceRefundNotice, setAdvanceRefundNotice] = useState('');
 
   useEffect(() => {
     if (!orderId) return;
     let active = true;
     setLoading(true);
     setError('');
+    setAdvanceRefundNotice('');
     setConfirmCancel(false);
     setRefundWarning('');
 
@@ -131,6 +133,11 @@ export default function OrderDetailModal({
       setOrder(updated);
       setConfirmCancel(false);
       setRefundWarning(updated?.refund_warning || '');
+      if (Number(updated?.credit_advance_refunded || 0) > 0) {
+        setAdvanceRefundNotice(
+          `Advance ${formatPrice(updated.credit_advance_refunded)} wapas dena hai (customer ko).`
+        );
+      }
       onOrderUpdated(updated);
     } catch (err) {
       setError(err.message || 'Failed to update order status');
@@ -264,6 +271,15 @@ export default function OrderDetailModal({
                 {refundWarning && (
                   <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-xs font-semibold text-amber-800 dark:text-amber-300">
                     {refundWarning}
+                  </div>
+                )}
+
+                {advanceRefundNotice && (
+                  <div
+                    role="alert"
+                    className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border-2 border-amber-400 dark:border-amber-700 text-xs sm:text-sm font-bold text-amber-900 dark:text-amber-200"
+                  >
+                    {advanceRefundNotice}
                   </div>
                 )}
 
@@ -462,9 +478,39 @@ export default function OrderDetailModal({
                     </div>
 
                     {order.payment_method === 'credit' && (
-                      <p className="text-xs font-medium text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-xl px-3 py-2">
-                        Udhar order — customer ki wapsi se settle hota hai
-                      </p>
+                      <div className="space-y-2">
+                        <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 p-3 text-xs space-y-1">
+                          <div className="flex justify-between">
+                            <span className="text-[var(--pos-muted)]">Total</span>
+                            <span className="font-bold">{formatPrice(order.total)}</span>
+                          </div>
+                          {Number(order.credit_paid_now || 0) > 0 && (
+                            <div className="flex justify-between text-[#16A34A] dark:text-emerald-400 font-bold">
+                              <span>Paid now</span>
+                              <span>{formatPrice(order.credit_paid_now)}</span>
+                            </div>
+                          )}
+                          <div className="flex justify-between font-bold">
+                            <span>Balance due (this order)</span>
+                            <span>
+                              {formatPrice(
+                                order.credit_balance_due ??
+                                  Number(order.total || 0) - Number(order.credit_paid_now || 0)
+                              )}
+                            </span>
+                          </div>
+                          {order.customer_balance_after !== null &&
+                            order.customer_balance_after !== undefined && (
+                              <div className="flex justify-between pt-1 border-t border-amber-200 dark:border-amber-800 font-extrabold text-[#EA580C]">
+                                <span>Customer Udhar balance after this order</span>
+                                <span>{formatPrice(order.customer_balance_after)}</span>
+                              </div>
+                            )}
+                        </div>
+                        <p className="text-xs font-medium text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-xl px-3 py-2">
+                          Udhar order — customer ki wapsi se settle hota hai
+                        </p>
+                      </div>
                     )}
 
                     {order.payment_method !== 'credit' && order.payment_status !== 'refunded' && (isAdmin || !isPaid) && (
@@ -529,6 +575,11 @@ export default function OrderDetailModal({
                     {printStatus.kitchen === 'not_printed' && (
                       <p className="text-xs font-semibold text-amber-800 dark:text-amber-300 bg-amber-100/80 dark:bg-amber-950/50 rounded-lg px-2.5 py-1.5">
                         Kitchen ticket kabhi print nahi hui — kitchen cancel slip nahi banegi.
+                      </p>
+                    )}
+                    {order.payment_method === 'credit' && Number(order.credit_paid_now || 0) > 0 && (
+                      <p className="text-xs font-bold text-amber-900 dark:text-amber-200 bg-amber-100 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 rounded-lg px-2.5 py-1.5">
+                        Is order ka advance {formatPrice(order.credit_paid_now)} customer ko wapas dena hoga.
                       </p>
                     )}
                     <div className="flex items-center gap-2 flex-wrap">
