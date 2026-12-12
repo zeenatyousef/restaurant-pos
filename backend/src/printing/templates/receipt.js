@@ -202,10 +202,24 @@ export function buildReceiptFormatted(order = {}, settings = {}) {
 
   const isCredit = String(order.payment_method || '').trim().toLowerCase() === 'credit';
   if (isCredit) {
+    const paidNow = Number(order.credit_paid_now || 0);
+    if (paidNow > 0) {
+      const paidNowMethod = toAscii(order.paid_now_method || '').trim().toUpperCase();
+      const paidNowLabel = paidNowMethod ? `Paid now (${paidNowMethod})` : 'Paid now';
+      pushLine(lrLine(paidNowLabel, formatMoney(paidNow)));
+    }
+    const balanceDue =
+      order.credit_balance_due !== undefined && order.credit_balance_due !== null
+        ? Number(order.credit_balance_due)
+        : Math.max(0, Number(order.total || 0) - paidNow);
+    pushLine(lrLine('BALANCE DUE', formatMoney(balanceDue)), { bold: true, size: 'normal' });
     pushLine('UDHAR / CREDIT', { bold: true, size: 'normal' });
     const custName = toAscii(order.customer_name || '').trim();
     if (custName) {
       pushLine(`Customer: ${custName}`.slice(0, SLIP_WIDTH));
+    }
+    if (order.customer_balance_after !== null && order.customer_balance_after !== undefined) {
+      pushLine(lrLine('Total Udhar Balance', formatMoney(order.customer_balance_after)));
     }
     hasPaymentSection = true;
   } else if (isPaid && order.payment_method) {
