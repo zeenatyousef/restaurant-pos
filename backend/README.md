@@ -45,6 +45,7 @@ For installing on the restaurant PC, follow `docs/DEPLOYMENT.md`. For restoring 
    - `013_payment_method_online.sql`
    - `014_one_open_shift.sql`
    - `015_customer_credit.sql`
+   - `016_credit_order_payments.sql`
 5. Start the server: `npm run dev`
 6. Open `http://localhost:4000/api/health`. It should say `"db":"connected"`.
 
@@ -104,7 +105,7 @@ All 21 environment variables read by `src/config.js`:
   - `allow_credit` (boolean, default `false` when missing in DB) toggles Udhar (`credit`) order creation on `POST /api/orders` (`400 "Udhar (credit) is turned off"` when `false`). `auto_print` (boolean, default `true`) controls whether `POST /api/orders` auto-queues `print_jobs`. `GET /api/settings/public` is readable by any authenticated user (`admin` or `cashier`) and exposes only `{ "allow_credit": boolean, "tax_percent": number, "service_charge_percent": number, "delivery_charge": number, "auto_print": boolean }`.
 - **Orders (`GET /api/orders`, `GET /api/orders/:id`, `POST /api/orders`, `POST /api/orders/:id/print`, `PATCH /api/orders/:id/status|payment`):**
   - `POST /api/orders/:id/print` (`{ "target": "receipt" | "kitchen" }`, `admin` or `cashier`) queues a print job with server-determined `is_reprint` (`201`, or `200 "already queued"` if already `pending`/`printing`; `400` on cancelled orders). Order list/detail include `print_status: { receipt, kitchen }`.
-  - Order objects include `serial_no`, `customer_id`, `customer_name`, `cancellation_reason`, `cancelled_at`, and `cancelled_shift_id`.
+  - Order objects include `serial_no`, `customer_id`, `customer_name`, `credit_paid_now`, `credit_balance_due`, `customer_balance_after`, `customer_balance_current`, `cancellation_reason`, `cancelled_at`, and `cancelled_shift_id`. `POST /api/orders` (`payment_method: 'credit'`) accepts optional `paid_now` + `paid_now_method`; cancelling a credit order voids linked `paid_now` payments and returns `credit_advance_refunded`.
   - Cancelling an order via `PATCH /api/orders/:id/status` keeps `payment_status` as `'paid'` (if already paid) or `'unpaid'` (`credit` / unpaid) and includes `was_paid` (`true`/`false`) in the response.
   - `PATCH /api/orders/:id/payment` restricts cashiers to marking **unpaid** non-credit orders as `'paid'` (`403` on already-paid orders); admins can edit paid non-credit methods and switch `paid <-> unpaid`; `'refunded'` is rejected with `400` for everyone; `'credit'` orders are rejected (`400 "Credit orders are settled through customer payments"`) and switching to `'credit'` returns `400`.
   - Accepted payment methods: `POST /api/orders` allows `cash`, `card`, `online`, `credit` (or `null` -> unpaid); `PATCH /api/orders/:id/payment` allows `cash`, `card`, `online` (or `null`); `GET /api/orders?payment_method=...` and `GET /api/reports/export?type=sales&payment_method=...` allow `cash`, `card`, `online`, `credit` (plus `'unpaid'` on `GET /api/orders`). `amount_received` (`<= 10000000`) is stored only for paid `cash` orders (`card`, `online`, `credit`, and `unpaid` store `null`).

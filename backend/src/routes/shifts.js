@@ -34,7 +34,12 @@ async function getOpenShift(client) {
 
 // Aggregate orders created in the given shift, paid orders cancelled, and Udhar recoveries collected during this shift.
 async function computeSummary(client, shift) {
-  const [{ rows: shiftOrders }, { rows: cancelledOrdersInShift }, { rows: shiftPayments }] = await Promise.all([
+  const [
+    { rows: shiftOrders },
+    { rows: cancelledOrdersInShift },
+    { rows: shiftPayments },
+    { rows: voidedCrossShiftCreditPayments },
+  ] = await Promise.all([
     client.query(
       `SELECT id, status, payment_method, payment_status, total, discount
        FROM orders
@@ -64,12 +69,22 @@ async function computeSummary(client, shift) {
        WHERE shift_id = $1`,
       [shift.id]
     ),
+    client.query(
+      `SELECT p.amount, p.method
+       FROM customer_payments p
+       JOIN orders o ON o.id = p.order_id
+       WHERE o.cancelled_shift_id = $1
+         AND p.voided_at IS NOT NULL
+         AND p.shift_id <> $1`,
+      [shift.id]
+    ),
   ]);
 
   return calculateShiftZReport({
     shiftOrders,
     cancelledOrdersInShift,
     shiftPayments,
+    voidedCrossShiftCreditPayments,
     openingCash: shift.opening_cash,
   });
 }

@@ -62,6 +62,7 @@ This guide explains how to set up the Khan Dera Restaurant POS system on the res
    - `013_payment_method_online.sql` — re-allow `online` payment method alongside `cash` and `card`
    - `014_one_open_shift.sql` — enforce at most one open shift at a time (`uq_shifts_one_open`)
    - `015_customer_credit.sql` — customer Udhar (`customers`, `customer_payments`, `'credit'` payment method, `orders.customer_id`)
+   - `016_credit_order_payments.sql` — `customer_payments.order_id` for `paid_now` advances & `orders.customer_balance_after` snapshot
 
 ---
 

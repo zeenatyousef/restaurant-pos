@@ -329,10 +329,11 @@ export function createCustomersRouter({
           [id]
         ),
         queryFn(
-          `SELECT p.id, p.customer_id, p.amount, p.method, p.note, p.shift_id,
+          `SELECT p.id, p.customer_id, p.order_id, o.order_no, p.amount, p.method, p.note, p.shift_id,
                   p.created_by, u1.name AS created_by_name, p.created_at,
                   p.voided_at, p.voided_by, u2.name AS voided_by_name
            FROM customer_payments p
+           LEFT JOIN orders o ON o.id = p.order_id
            LEFT JOIN users u1 ON u1.id = p.created_by
            LEFT JOIN users u2 ON u2.id = p.voided_by
            WHERE p.customer_id = $1
