@@ -46,6 +46,7 @@ export function buildConfig(env = process.env) {
     cutMode: parseCutMode(env.CUT_MODE, 'partial'),
     cutFeedLines: parseBoundedInt(env.CUT_FEED_LINES, 0, 0, 10, 'CUT_FEED_LINES'),
     printWidthDots: parseBoundedInt(env.PRINT_WIDTH_DOTS, null, 200, 832, 'PRINT_WIDTH_DOTS'),
+    slipWidth: parseBoundedInt(env.SLIP_WIDTH, 42, 24, 64, 'SLIP_WIDTH'),
     printerStatusCheck: env.PRINTER_STATUS_CHECK === 'true',
     allowSignup: env.ALLOW_SIGNUP === 'true',
     pgBin: env.PG_BIN || 'C:\\Program Files\\PostgreSQL\\18\\bin',

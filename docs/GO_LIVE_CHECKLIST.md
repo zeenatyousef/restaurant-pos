@@ -11,7 +11,7 @@ Complete every item below on the restaurant Windows PC before handover. See [DEP
 - [ ] **Real backend frontend build:** `frontend/dist/index.html` was built with `VITE_USE_MOCK` unset or `'false'` (never `'true'`), and `http://localhost:4000/api/health` returns `"ok": true, "db": "connected"`.
 
 ## 2. Admin Settings & Menu Setup
-- [ ] **Go-live defaults:** Auto-print **OFF** (`auto_print = false`; receipt and kitchen ticket are printed manually with the buttons); Udhar **ON** (`allow_credit = true`); `tax_percent = 0` and `service_charge_percent = 0`; real prices set; `PRINT_WIDTH_DOTS=` left **blank** (set `512` only if the real print is narrow; `576` is only for 203 dpi `SRP-352plusIII`).
+- [ ] **Go-live defaults:** Auto-print **OFF** (`auto_print = false`; receipt and kitchen ticket are printed manually with the buttons); Udhar **ON** (`allow_credit = true`); `tax_percent = 0` and `service_charge_percent = 0`; real prices set; `PRINT_WIDTH_DOTS=` left **blank** (set `512` only if the real print is narrow; `576` is only for 203 dpi `SRP-352plusIII`); `SLIP_WIDTH=` left **blank** for default `42` chars (for **HPRT TP801**, if `PRINT_WIDTH_DOTS` does not work, set `SLIP_WIDTH=32`).
 - [ ] **Confirm printer model sticker (`SRP-350plusIII` vs `SRP-352plusIII`):** one Bixolon SRP-350plusIII (`KITCHEN_PRINTER` blank = fallback warning is normal), `OPEN_DRAWER=false`, backup sync to Google Drive, and reboot auto-start check.
 - [ ] **Cashier cart total must equal the printed receipt total:** place a `dine_in`, `takeaway`, and `delivery` order with tax/service/delivery set and compare (`service_charge` applies to `dine_in` only).
 - [ ] **Udhar ON at go-live (default in code is OFF):** turn `allow_credit` **ON** (`true`) in **Admin -> Settings**.

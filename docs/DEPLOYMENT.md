@@ -2,7 +2,7 @@
 
 This guide explains how to set up the Khan Dera Restaurant POS system on the restaurant's single Windows PC so the cashier screen, admin panel, printers, and daily backups run automatically.
 
-> **One-Click Automated Setup:** Once Node.js 22+, PostgreSQL 18/19, NSSM (`C:\tools\nssm.exe`), Chrome, and your Bixolon driver are installed, you can run **`deploy\setup.bat`** as Administrator to automate database creation, `.env` generation, database migrations, frontend build, initial user creation, NSSM service setup, and the Chrome shortcut. See [SETUP_SCRIPT.md](SETUP_SCRIPT.md) (or continue below for the manual step-by-step commands).
+> **One-Click Automated Setup:** Once Node.js 22+, PostgreSQL 18/19, NSSM (`C:\tools\nssm.exe`), Chrome, and your Bixolon driver are installed, you can run **`deploy\setup.bat`** as Administrator to automate database creation, `.env` generation, migrations (`001`–`015`), frontend build, initial user creation, NSSM service setup, and the Chrome shortcut. See [SETUP_SCRIPT.md](SETUP_SCRIPT.md) (or continue below for the manual step-by-step commands).
 
 ---
 
@@ -20,7 +20,7 @@ This guide explains how to set up the Khan Dera Restaurant POS system on the res
    1. Create the empty `restaurant_pos` database (`createdb`).
    2. Load `docs\schema.sql` (creates tables).
    3. Load `docs\seed_menu.sql` (loads the menu).
-   4. Configure `backend\.env` and run `npm install` then `npm run migrate` in `backend\` (applies all migrations in `docs\migrations\` safely in order and records them in `schema_migrations`).
+   4. Configure `backend\.env` and run `npm install` then `npm run migrate` in `backend\` (applies all `001`–`015` migrations safely in order and records them in `schema_migrations`).
 
    First, open **PowerShell** (or **bash**) and run steps 1–3 (replace `<VER>` with your installed PostgreSQL version e.g. `18` or `19`, replace `5432` with your port if different, and replace `<STRONG_PASSWORD>`):
 
@@ -61,8 +61,7 @@ This guide explains how to set up the Khan Dera Restaurant POS system on the res
    - `012_orders_cancelled_at.sql` — cancellation timestamp & shift (`cancelled_at`, `cancelled_shift_id`) for Z-report refunds
    - `013_payment_method_online.sql` — re-allow `online` payment method alongside `cash` and `card`
    - `014_one_open_shift.sql` — enforce at most one open shift at a time (`uq_shifts_one_open`)
-   - `015_customer_credit.sql` — customer Udhar (`customers`, `customer_payments`, `'credit'` payment method, `orders.customer_id`)
-   - `016_credit_order_payments.sql` — `customer_payments.order_id` for `paid_now` advances & `orders.customer_balance_after` snapshot (migrations `001`–`016` total)
+   - `015_allow_credit_setting.sql` — seed `allow_credit = 'false'` (Udhaar / Pay Later toggle, default OFF)
 
 ---
 
@@ -91,6 +90,7 @@ This guide explains how to set up the Khan Dera Restaurant POS system on the res
    CUT_MODE=partial
    CUT_FEED_LINES=0
    PRINT_WIDTH_DOTS=
+   SLIP_WIDTH=
    PRINTER_STATUS_CHECK=false
    # Set PG_BIN to the actual installed PostgreSQL bin folder on this PC (e.g. 18 or 19):
    PG_BIN=C:\Program Files\PostgreSQL\<VER>\bin
@@ -101,14 +101,14 @@ This guide explains how to set up the Khan Dera Restaurant POS system on the res
 
    > **Important:** In production (`NODE_ENV=production`), `JWT_SECRET` **must** be at least 32 characters long and not the default `'dev-secret-change-me'`, or the server will refuse to start. You can generate one with:
    > `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
-   > Keep `ALLOW_SIGNUP=false` in production (`POST /api/auth/signup` returns `403` unconditionally, even from localhost). See [backend/README.md](../backend/README.md) for all env defaults (omitting `BACKUP_DIR` defaults to `%APPDATA%\restaurant-pos-backups`). If using a **single Bixolon SRP-350plusIII** for both cashier and kitchen slips, set `KITCHEN_PRINT_MODE=windows` and leave `KITCHEN_PRINTER=` blank so kitchen jobs fall back to `CASHIER_PRINTER`. Leave `PRINT_WIDTH_DOTS=` blank for the SRP-350plusIII (180 dpi); try `512` only if the real print is narrow, and `576` only for the 203 dpi SRP-352plusIII; keep `CUT_FEED_LINES=0` so there is no extra blank paper before the auto-cut.
+   > Keep `ALLOW_SIGNUP=false` in production (`POST /api/auth/signup` returns `403` unconditionally, even from localhost). See [backend/README.md](../backend/README.md) for all env defaults (omitting `BACKUP_DIR` defaults to `%APPDATA%\restaurant-pos-backups`). If using a **single Bixolon SRP-350plusIII** for both cashier and kitchen slips, set `KITCHEN_PRINT_MODE=windows` and leave `KITCHEN_PRINTER=` blank so kitchen jobs fall back to `CASHIER_PRINTER`. Leave `PRINT_WIDTH_DOTS=` blank for the SRP-350plusIII (180 dpi); try `512` only if the real print is narrow, and `576` only for the 203 dpi SRP-352plusIII; keep `CUT_FEED_LINES=0` so there is no extra blank paper before the auto-cut. Leave `SLIP_WIDTH=` blank for default `42` chars per line (for printers such as **HPRT TP801** where `PRINT_WIDTH_DOTS` does not widen the print area and lines wrap, set `SLIP_WIDTH=32`).
 
 3. Install backend dependencies and run database migrations:
    ```powershell
    cd C:\restaurant-pos\backend
    npm install
    npm run migrate -- --status   # check which migrations are pending
-   npm run migrate               # apply all pending migrations
+   npm run migrate               # apply pending migrations (001-015)
    ```
 
 4. Build the frontend so the backend serves `/pos` and `/admin` directly on port `4000` (`VITE_USE_MOCK` must be `'true'` to enable mock data; leaving it empty/unset or `'false'` builds for the real backend):

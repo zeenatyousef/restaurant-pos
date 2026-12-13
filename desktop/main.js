@@ -165,6 +165,7 @@ function loadTemplateEnv() {
     OPEN_DRAWER: tpl.OPEN_DRAWER || 'false',
     CUT_FEED_LINES: tpl.CUT_FEED_LINES ?? '0',
     PRINT_WIDTH_DOTS: tpl.PRINT_WIDTH_DOTS ?? '',
+    SLIP_WIDTH: tpl.SLIP_WIDTH ?? '',
     PG_BIN: tpl.PG_BIN && fs.existsSync(tpl.PG_BIN) ? tpl.PG_BIN : detectPgBin(),
     BACKUP_DIR: backupDir,
     BACKUP_HOUR: tpl.BACKUP_HOUR || '3',

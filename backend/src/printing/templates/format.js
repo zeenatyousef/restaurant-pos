@@ -1,4 +1,6 @@
-export const SLIP_WIDTH = 42;
+import { config } from '../../config.js';
+
+export const SLIP_WIDTH = config.slipWidth;
 
 /**
  * Strip non-ASCII characters so 80mm thermal printers never print garbled glyphs.
